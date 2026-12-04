@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rio Player — Reproductor de Música Local para Android</title>
+  <meta name="description" content="Rio Player es un reproductor de música local para Android con ecualizador avanzado, temas personalizables, estadísticas de escucha, modo sin conexión y respaldo privado opcional en Google Drive." />
+  <style>
+    :root {
+      --bg: #040916;
+      --surface: #0a152b;
+      --surface-alt: #0f1f3d;
+      --primary: #00d4ff;
+      --secondary: #1a75ff;
+      --text: #eaf7ff;
+      --muted: #8cb8db;
+      --border: rgba(0, 212, 255, 0.24);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top center, rgba(26, 117, 255, 0.22), transparent 55%), var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    header {
+      text-align: center;
+      padding: 36px 24px;
+      background: linear-gradient(145deg, rgba(10, 21, 43, 0.92), rgba(7, 15, 33, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary);
+      background: rgba(0, 212, 255, 0.14);
+      border: 1px solid rgba(0, 212, 255, 0.35);
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff, #7ce8ff, #00d4ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 620px;
+      margin: 0 auto 24px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-primary {
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
+      color: #020814;
+    }
+    .btn-outline {
+      background: rgba(0, 212, 255, 0.1);
+      color: var(--primary);
+      border: 1px solid rgba(0, 212, 255, 0.4);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .card p {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .privacy-box {
+      margin-top: 28px;
+      padding: 22px 24px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+    .privacy-box h2 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .privacy-box p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      margin-bottom: 12px;
+    }
+    .privacy-box a {
+      color: var(--primary);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .privacy-box a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 40px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    footer a {
+      color: var(--primary);
+      text-decoration: none;
+      margin: 0 8px;
+    }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div class="badge">Android • Música Local</div>
+      <h1>Rio Player</h1>
+      <p class="subtitle">
+        Reproductor de música local para Android diseñado para ofrecer control total del sonido,
+        personalización visual avanzada, privacidad local y respaldo opcional en tu propio Google Drive.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/CrisHDZ552/Rio_Player/releases" target="_blank" rel="noopener">
+          Descargar Releases en GitHub
+        </a>
+        <a class="btn btn-outline" href="./privacy.html">
+          Política de Privacidad
+        </a>
+      </div>
+    </header>
+
+    <section class="grid" aria-label="Funciones principales">
+      <article class="card">
+        <h2>Ecualizador y Audio HD</h2>
+        <p>Ecualizador de 5 bandas, Bass Boost, modo Estéreo/Mono, balance por canal y perfiles exportables <code>.rioeq</code>.</p>
+      </article>
+      <article class="card">
+        <h2>Temas y Personalización</h2>
+        <p>Múltiples temas visuales, widgets adaptables, barra superior configurable (audio, red, hora o clima) y avatares con foto o GIF.</p>
+      </article>
+      <article class="card">
+        <h2>Privacidad y Modo Sin Conexión</h2>
+        <p>Tu música se reproduce 100% desde tu dispositivo. Incluye controles integrados para bloquear Wi-Fi o datos móviles en cualquier momento.</p>
+      </article>
+      <article class="card">
+        <h2>Respaldo Opcional en Google Drive</h2>
+        <p>Si lo deseas, puedes vincular tu cuenta de Google para respaldar tus ajustes, playlists, perfil, estadísticas y EQ en la carpeta privada <code>appDataFolder</code>.</p>
+      </article>
+    </section>
+
+    <section class="privacy-box">
+      <h2>Transparencia sobre Google Drive y tus datos</h2>
+      <p>
+        Iniciar sesión con Google es completamente <strong>opcional</strong>. Si decides vincular tu cuenta,
+        Rio Player solicita únicamente el permiso <code>https://www.googleapis.com/auth/drive.appdata</code>,
+        que restringe el acceso a una carpeta oculta exclusiva de la app. Rio Player nunca lee ni modifica tus
+        archivos personales de Drive ni sube tus archivos de audio locales.
+      </p>
+      <a href="./privacy.html">Leer Política de Privacidad completa (Español / English) &rarr;</a>
+    </section>
+
+    <footer>
+      <p>Rio Player (<code>com.krix.rioplayer</code>) &bull; Desarrollado por Kris</p>
+      <p style="margin-top: 8px;">
+        <a href="https://github.com/CrisHDZ552/Rio_Player" target="_blank" rel="noopener">GitHub</a> &middot;
+        <a href="./privacy.html">Política de Privacidad / Privacy Policy</a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

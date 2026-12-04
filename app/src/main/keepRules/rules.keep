@@ -1,0 +1,21 @@
+# Keep rules for Rio Player release builds (R8)
+
+# Preserve app models and enums persisted by name in SharedPreferences
+-keep class com.example.rio_player.ui.model.** { *; }
+
+# Preserve AndroidX Startup & ProcessLifecycleInitializer (avoids startup provider crashes)
+-keep class androidx.startup.** { *; }
+-keep class * extends androidx.startup.Initializer {
+    <init>();
+}
+
+# Preserve Media3 ExoPlayer & MediaSession components used via reflection/IPC
+-keep class androidx.media3.exoplayer.** { *; }
+-keep class androidx.media3.session.** { *; }
+-keep class androidx.media3.common.** { *; }
+
+# Avoid cross-package IllegalAccessError on Kotlin stdlib collections/coroutines
+-keep class kotlin.collections.** { *; }
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}

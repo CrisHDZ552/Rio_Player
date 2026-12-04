@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background Otter Fur Brown -->
+    <path
+        android:fillColor="#2C1C12"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- River Turquoise Circle -->
+    <path
+        android:fillColor="#00ACC1"
+        android:pathData="M54,54m-42,0a42,42 0 1,0 84,0a42,42 0 1,0 -84,0" />
+    <!-- Golden Border Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFB300"
+        android:strokeWidth="4"
+        android:pathData="M54,54m-38,0a38,38 0 1,0 76,0a38,38 0 1,0 -76,0" />
+    <!-- Otter Head Silhouette -->
+    <path
+        android:fillColor="#FFF8E1"
+        android:pathData="M54,30 c-14,0 -24,8 -24,20 c0,10 8,16 16,18 c4,1 12,1 16,0 c8,-2 16,-8 16,-18 c0,-12 -10,-20 -24,-20z" />
+    <path
+        android:fillColor="#3E2723"
+        android:pathData="M50,48 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>
