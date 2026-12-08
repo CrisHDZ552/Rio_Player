@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -154,6 +155,13 @@ fun FpsCounterOverlay(
     if (!perfState.settings.showFpsCounterEnabled) return
 
     val context = LocalContext.current
+    val stateStore = remember(context) { com.example.rio_player.data.PlaybackStateStore(context) }
+    val liveClaimed by com.example.rio_player.data.PlaybackStateStore.level3FpsRewardClaimedFlow.collectAsState()
+    val initialUnlocked = remember(context) {
+        stateStore.hasClaimedLevel3FpsReward() || stateStore.isTempAdminThemesUnlocked()
+    }
+    val isUnlocked = liveClaimed || initialUnlocked
+    if (!isUnlocked) return
     val activityWindow = remember(context) { context.findOverlayActivity()?.window }
     val requestedFpsLimit = perfState.settings.targetFpsLimit
     val isForeground = perfState.isAppInForeground

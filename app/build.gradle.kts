@@ -14,6 +14,11 @@ if (localPropertiesFile.exists()) {
 val adminPass = localProperties.getProperty("ADMIN_PASSWORD") ?: "DEV_PASS"
 val michPass = localProperties.getProperty("MICH_THEME_PASSWORD") ?: "DEV_PASS"
 val titoPass = localProperties.getProperty("TITO_THEME_PASSWORD") ?: "DEV_PASS"
+val joelPass = localProperties.getProperty("JOEL_THEME_PASSWORD") ?: "DEV_PASS"
+val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val testAdmobRewardedId = "ca-app-pub-3940256099942544/5224354917"
+val releaseAdmobAppId = localProperties.getProperty("ADMOB_APP_ID") ?: testAdmobAppId
+val releaseAdmobRewardedId = localProperties.getProperty("ADMOB_REWARDED_AD_UNIT_ID") ?: testAdmobRewardedId
 
 android {
     namespace = "com.example.rio_player"
@@ -25,18 +30,30 @@ android {
         applicationId = "com.krix.rioplayer"
         minSdk = 31
         targetSdk = 37
-        versionCode = 23
-        versionName = "0.2.9"
+        versionCode = 28
+        versionName = "0.3.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "ADMIN_ACCESS_PASSWORD", "\"$adminPass\"")
         buildConfigField("String", "MICH_THEME_PASSWORD", "\"$michPass\"")
         buildConfigField("String", "TITO_THEME_PASSWORD", "\"$titoPass\"")
+        buildConfigField("String", "JOEL_THEME_PASSWORD", "\"$joelPass\"")
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["admobAppId"] = testAdmobAppId
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$testAdmobRewardedId\"")
+        }
         release {
+            manifestPlaceholders["admobAppId"] = releaseAdmobAppId
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$releaseAdmobRewardedId\"")
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             optimization {
                 enable = true
             }
@@ -60,6 +77,7 @@ dependencies {
     implementation(libs.media3Exoplayer)
     implementation(libs.media3Session)
     implementation(libs.playServicesAuth)
+    implementation(libs.playServicesAds)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)

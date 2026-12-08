@@ -16,6 +16,7 @@ import com.example.rio_player.data.BugReportManager
 import com.example.rio_player.data.GoogleAutoBackupTrigger
 import com.example.rio_player.data.GoogleDriveBackupManager
 import com.example.rio_player.data.PlaybackStateStore
+import com.example.rio_player.data.RioAchievementsManager
 import com.example.rio_player.player.AppThemeIconManager
 import com.example.rio_player.player.AudioPlayerManager
 import com.example.rio_player.player.EqualizerPreset
@@ -45,9 +46,17 @@ class MainActivity : ComponentActivity() {
         val stateStore = PlaybackStateStore(this)
         val savedThemeName = stateStore.getLastTheme()
         var savedTheme = PlayerThemeOption.entries.find { it.name == savedThemeName } ?: PlayerThemeOption.KRIX_OTTER_BLUE
+
+        // Security locking: lock all developer themes except the currently active one
+        stateStore.lockDeveloperThemesExceptActive(savedTheme.name)
+
         val unlockedDevThemes = stateStore.getUnlockedDeveloperThemes()
         val isTempAdminUnlocked = stateStore.isTempAdminThemesUnlocked()
-        if (!savedTheme.isUnlocked(unlockedDevThemes, isTempAdminUnlocked)) {
+        val achievementsState = RioAchievementsManager.ensureLoaded(this)
+        AppThemeIconManager.ensurePinnedIconLoaded(this)
+        val claimedAchievements = achievementsState.claimedIds
+        val currentRpgLevel = RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).level
+        if (!savedTheme.isUnlocked(unlockedDevThemes, isTempAdminUnlocked, claimedAchievements, currentRpgLevel)) {
             savedTheme = PlayerThemeOption.KRIX_OTTER_BLUE
             stateStore.saveLastTheme(savedTheme.name)
         }
@@ -101,6 +110,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            val stateStore = PlaybackStateStore(this)
+            stateStore.lockDeveloperThemesExceptActive(stateStore.getLastTheme())
             runCatching { AudioPlayerManager.getInstance(applicationContext).listeningStatsStore.flushToDisk() }
             GoogleDriveBackupManager.scheduleSilentAutoBackup(
                 context = applicationContext,

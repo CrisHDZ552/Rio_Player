@@ -1420,6 +1420,7 @@ private fun resolveThemeLogo(theme: PlayerThemeOption): Int {
         theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
         theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
         theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+        theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
         theme == PlayerThemeOption.ANGX_DELTARUNE -> R.drawable.logo_angx_deltarune
         else -> R.drawable.logo_nut_player_blue
     }

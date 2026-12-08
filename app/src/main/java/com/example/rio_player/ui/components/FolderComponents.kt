@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
@@ -78,8 +80,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.rio_player.ui.model.MusicFolder
 import com.example.rio_player.ui.model.PlayerThemeOption
+import com.example.rio_player.ui.model.Playlist
 import com.example.rio_player.ui.model.Song
 import com.example.rio_player.ui.model.SongSortMode
 import com.example.rio_player.ui.theme.SpecialThemeBackgroundOverlay
@@ -291,6 +296,7 @@ fun FolderDetailScreen(
     onNextClick: () -> Unit = {},
     onMiniPlayerClick: () -> Unit = {},
     onAddToPlaylistClick: (Song) -> Unit = {},
+    onCopyFolderToPlaylistClick: (List<Song>) -> Unit = {},
     onSongLongClick: (Song) -> Unit = {},
     onCycleSortMode: () -> Unit = {}
 ) {
@@ -371,20 +377,24 @@ fun FolderDetailScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        SpecialThemeBackgroundOverlay(theme = theme)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = theme.surfaceColor.copy(alpha = 1f)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SpecialThemeBackgroundOverlay(theme = theme)
 
-        // Ambient Top Gradient Aura matching PlaylistDetailScreen
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(440.dp)
-                .background(Brush.verticalGradient(ambientColors))
-        )
+            // Ambient Top Gradient Aura matching PlaylistDetailScreen
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .background(Brush.verticalGradient(ambientColors))
+            )
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = theme.surfaceColor.copy(alpha = 0.92f),
             bottomBar = {
                 if (hasActiveSong) {
                     MiniPlayer(
@@ -699,6 +709,18 @@ fun FolderDetailScreen(
                                 )
                             }
 
+                            if (displaySongs.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                FolderActionChip(
+                                    label = "Copiar carpeta a playlist",
+                                    icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    accent = theme.primaryColor,
+                                    theme = theme,
+                                    onClick = { onCopyFolderToPlaylistClick(displaySongs) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
                             Spacer(modifier = Modifier.height(22.dp))
 
                             HorizontalDivider(
@@ -919,6 +941,7 @@ fun FolderDetailScreen(
         }
     }
 }
+}
 
 @Composable
 private fun FolderActionChip(
@@ -1113,6 +1136,206 @@ private fun FolderTrackCard(
                     tint = theme.textColorSecondary.copy(alpha = 0.78f),
                     modifier = Modifier.size(19.dp)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Dialog allowing the user to copy all songs from a local [MusicFolder] into either
+ * a brand-new customizable playlist (pre-filled with the folder's name & songs)
+ * or an existing playlist (skipping duplicates automatically).
+ */
+@Composable
+fun CopyFolderToPlaylistDialog(
+    folder: MusicFolder,
+    folderSongs: List<Song>,
+    existingPlaylists: List<Playlist>,
+    theme: PlayerThemeOption,
+    onDismiss: () -> Unit,
+    onCreateNewPlaylistFromFolder: () -> Unit,
+    onCopyIntoExistingPlaylist: (Playlist) -> Unit
+) {
+    val customization = theme.getCustomization()
+    val onPrimaryColor = remember(theme) {
+        if (theme.primaryColor.luminance() > 0.45f) Color.Black else Color.White
+    }
+    val tracksLabel = if (folderSongs.size == 1) "1 canción" else "${folderSongs.size} canciones"
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = theme.cardContainerColor,
+            border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.32f)),
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FolderCoverArtwork(
+                        folder = folder,
+                        theme = theme,
+                        cornerRadius = 12.dp,
+                        iconSize = 24.dp,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Copiar carpeta a playlist",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = theme.textColorPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${folder.name} • $tracksLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
+                            color = theme.textColorSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(theme.surfaceColor.copy(alpha = 0.7f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cerrar",
+                            tint = theme.textColorSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Primary CTA: Create a new playlist pre-populated from this folder
+                Button(
+                    onClick = onCreateNewPlaylistFromFolder,
+                    enabled = folderSongs.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.primaryColor,
+                        contentColor = onPrimaryColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Crear nueva playlist desde esta carpeta",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (existingPlaylists.isNotEmpty() && folderSongs.isNotEmpty()) {
+                    HorizontalDivider(color = theme.textColorSecondary.copy(alpha = 0.16f))
+                    Text(
+                        text = "O AGREGAR A UNA PLAYLIST EXISTENTE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.9.sp,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = theme.textColorSecondary
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(minOf(240, existingPlaylists.size * 66).dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(existingPlaylists, key = { it.id }) { playlist ->
+                            val alreadyInCount = folderSongs.count { playlist.songIds.contains(it.id) }
+                            val toAddCount = (folderSongs.size - alreadyInCount).coerceAtLeast(0)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = theme.surfaceColor.copy(alpha = 0.75f),
+                                border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.18f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onCopyIntoExistingPlaylist(playlist) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PlaylistCoverArtwork(
+                                        playlist = playlist,
+                                        theme = theme,
+                                        cornerRadius = 10.dp,
+                                        iconSize = 20.dp,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = playlist.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = customization.fontFamily
+                                            ),
+                                            color = theme.textColorPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (toAddCount == 0) {
+                                                "${playlist.songIds.size} temas • Ya tiene todas"
+                                            } else {
+                                                "${playlist.songIds.size} temas • +$toAddCount nuevas"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                                            color = if (toAddCount > 0) theme.primaryColor else theme.textColorSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        contentDescription = "Copiar aquí",
+                                        tint = if (toAddCount > 0) theme.primaryColor else theme.textColorSecondary.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

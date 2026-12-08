@@ -58,7 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -275,6 +277,23 @@ fun SettingsScreen(
     }
 
     var userNameInput by remember { mutableStateOf(profileManager.getUserName()) }
+    val initialUserNameOnOpen = remember { profileManager.getUserName().trim() }
+    val latestUserNameRef = rememberUpdatedState(userNameInput)
+    LaunchedEffect(userNameInput) {
+        val trimmed = userNameInput.trim()
+        if (trimmed.isNotEmpty() && !trimmed.equals(initialUserNameOnOpen, ignoreCase = false)) {
+            kotlinx.coroutines.delay(1_200L)
+            com.example.rio_player.data.PlaybackStateStore(context).markUsernameChanged()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val trimmed = latestUserNameRef.value.trim()
+            if (trimmed.isNotEmpty() && !trimmed.equals(initialUserNameOnOpen, ignoreCase = false)) {
+                com.example.rio_player.data.PlaybackStateStore(context).markUsernameChanged()
+            }
+        }
+    }
     var userAvatarInput by remember { mutableStateOf(profileManager.getUserAvatar()) }
     var userAvatarUriInput by remember { mutableStateOf(profileManager.getUserAvatarUri()) }
     var blockedFoldersSet by remember(blockedFolders) { mutableStateOf(blockedFolders) }
@@ -345,6 +364,7 @@ fun SettingsScreen(
     val isKrisDev = currentTheme == PlayerThemeOption.DEV_KRIS
     val isMichDev = currentTheme == PlayerThemeOption.DEV_MICH
     val isTitoDev = currentTheme == PlayerThemeOption.DEV_TITO
+    val isJoelDev = currentTheme == PlayerThemeOption.DEV_JOEL
     val customization = currentTheme.getCustomization()
     val switchColors = currentTheme.getSwitchColors()
     val onPrimaryColor = remember(currentTheme) {
@@ -365,6 +385,7 @@ fun SettingsScreen(
             isKrisDev -> Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF1A75FF), Color(0xFF00F0FF), Color(0xFF1A75FF), Color.Transparent))
             isMichDev -> Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF7C4DFF), Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color.Transparent))
             isTitoDev -> Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFF48FB1), Color.Transparent))
+            isJoelDev -> Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFB8173D), Color.Transparent))
             else -> null
         }
     }
@@ -384,71 +405,77 @@ fun SettingsScreen(
         else -> tr("Configuración", "Settings")
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        SpecialThemeBackgroundOverlay(theme = currentTheme)
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = currentTheme.surfaceColor.copy(alpha = 1f)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SpecialThemeBackgroundOverlay(theme = currentTheme)
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        AnimatedContent(
-                            targetState = screenTitle to screenSubtitle,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                            label = "settingsTopBarTitle"
-                        ) { (titleText, subtitleText) ->
-                            Column {
-                                Text(
-                                    text = titleText,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = currentTheme.textColorPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = subtitleText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = currentTheme.textColorSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = currentTheme.surfaceColor.copy(alpha = 0.92f),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            AnimatedContent(
+                                targetState = screenTitle to screenSubtitle,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                label = "settingsTopBarTitle"
+                            ) { (titleText, subtitleText) ->
+                                Column {
+                                    Text(
+                                        text = titleText,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.textColorSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (activeCategory != null) {
+                                        activeCategory = null
+                                    } else {
+                                        onBackClick()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(currentTheme.cardContainerColor.copy(alpha = 0.85f))
+                                    .border(1.dp, cardBorderColor, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = tr("Volver", "Back"),
+                                    tint = currentTheme.textColorPrimary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = {
-                                if (activeCategory != null) {
-                                    activeCategory = null
-                                } else {
-                                    onBackClick()
-                                }
-                            },
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(currentTheme.cardContainerColor.copy(alpha = 0.85f))
-                                .border(1.dp, cardBorderColor, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = tr("Volver", "Back"),
-                                tint = currentTheme.textColorPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
-            }
-        ) { paddingValues ->
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = currentTheme.cardContainerColor.copy(alpha = 0.96f)
+                        )
+                    )
+                }
+            ) { paddingValues ->
             AnimatedContent(
                 targetState = activeCategory,
                 modifier = Modifier
@@ -516,6 +543,14 @@ fun SettingsScreen(
                                     Color(0xFFF48FB1),
                                     Color(0xFFFFE5B4),
                                     Color(0xFFFF8AB3)
+                                )
+                                isJoelDev -> listOf(
+                                    Color(0xFFE5395B),
+                                    Color(0xFFFF8FA3),
+                                    Color(0xFFD81B48),
+                                    Color(0xFFFFB3C1),
+                                    Color(0xFFFFD180),
+                                    Color(0xFFB8173D)
                                 )
                                 else -> listOf(
                                     currentTheme.primaryColor,
@@ -1118,6 +1153,7 @@ fun SettingsScreen(
         }
     }
 }
+}
 
 @Composable
 fun ThemeItemCard(
@@ -1130,6 +1166,7 @@ fun ThemeItemCard(
     val isKrisDevCard = (theme == PlayerThemeOption.DEV_KRIS)
     val isMichDevCard = (theme == PlayerThemeOption.DEV_MICH)
     val isTitoDevCard = (theme == PlayerThemeOption.DEV_TITO)
+    val isJoelDevCard = (theme == PlayerThemeOption.DEV_JOEL)
 
     Card(
         modifier = Modifier
@@ -1137,8 +1174,11 @@ fun ThemeItemCard(
             .clickable { onSelect() },
         shape = customization.cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) theme.primaryColor.copy(alpha = 0.25f)
-            else theme.cardContainerColor
+            containerColor = if (isSelected) {
+                androidx.compose.ui.graphics.lerp(theme.cardContainerColor, theme.primaryColor, 0.28f)
+            } else {
+                theme.cardContainerColor
+            }
         ),
         border = when {
             isKrisDevCard -> BorderStroke(
@@ -1159,15 +1199,22 @@ fun ThemeItemCard(
                     listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFF48FB1))
                 )
             )
+            isJoelDevCard -> BorderStroke(
+                width = if (isSelected) 2.2.dp else 1.4.dp,
+                brush = Brush.horizontalGradient(
+                    listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D))
+                )
+            )
             isSelected -> BorderStroke(2.dp, theme.primaryColor)
             else -> null
         }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (isKrisDevCard || isMichDevCard || isTitoDevCard) {
+            if (isKrisDevCard || isMichDevCard || isTitoDevCard || isJoelDevCard) {
                 val topBarColors = when {
                     isKrisDevCard -> listOf(Color(0xFF0040D8), Color(0xFF1A75FF), Color(0xFF00F0FF), Color(0xFF7CE8FF), Color(0xFF1A75FF))
                     isTitoDevCard -> listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFF48FB1))
+                    isJoelDevCard -> listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D))
                     else -> listOf(Color(0xFF4A00E0), Color(0xFF7C4DFF), Color(0xFFFF5CFF), Color(0xFFE040FB), Color(0xFF7C4DFF))
                 }
                 Box(
@@ -1205,6 +1252,12 @@ fun ThemeItemCard(
                                 Modifier.border(
                                     width = 2.dp,
                                     brush = Brush.sweepGradient(listOf(Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFA6C9), Color(0xFFFFD6E8))),
+                                    shape = CircleShape
+                                )
+                            } else if (isJoelDevCard) {
+                                Modifier.border(
+                                    width = 2.dp,
+                                    brush = Brush.sweepGradient(listOf(Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFFFD180), Color(0xFFB8173D), Color(0xFFFFB3C1))),
                                     shape = CircleShape
                                 )
                             } else {
@@ -1295,6 +1348,15 @@ fun ThemeItemCard(
                                 .fillMaxSize()
                                 .clip(CircleShape)
                         )
+                    } else if (theme == PlayerThemeOption.DEV_JOEL) {
+                        Image(
+                            painter = painterResource(id = R.drawable.logo_joel_player),
+                            contentDescription = "Joel Dev Vaquita Granada Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
                     } else if (theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX") {
                         Image(
                             painter = painterResource(id = R.drawable.logo_angx_deltarune),
@@ -1324,15 +1386,43 @@ fun ThemeItemCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.56f)),
+                                .background(Color.Black.copy(alpha = 0.42f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = "Protegido con contraseña",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (theme.requiredRpgLevel != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.Black.copy(alpha = 0.88f),
+                                    border = BorderStroke(1.2.dp, Color(0xFFFFD54F))
+                                ) {
+                                    Text(
+                                        text = "Nv.${theme.requiredRpgLevel}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = Color(0xFFFFD54F),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.88f),
+                                    border = BorderStroke(1.2.dp, Color(0xFFFFD54F)),
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Bloqueado",
+                                            tint = Color(0xFFFFD54F),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1364,33 +1454,35 @@ fun ThemeItemCard(
                             }
                             if (isLocked) {
                                 val lockBadgeText = when {
+                                    theme.requiredRpgLevel != null -> "ESPECIAL NV.${theme.requiredRpgLevel} ⭐"
+                                    theme.requiredAchievementId != null -> "LOGRO 🎄"
                                     theme.requiresAds -> "CON ANUNCIOS 🎬"
-                                    theme.requiredPassword != null -> "PROTEGIDO"
-                                    else -> "BLOQUEADO"
+                                    theme.requiredPassword != null -> "PROTEGIDO 🔒"
+                                    else -> "BLOQUEADO 🔒"
                                 }
                                 Surface(
-                                    color = Color.Black.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.45f))
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.2.dp, Color(0xFFFFD54F))
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Lock,
                                             contentDescription = null,
-                                            tint = theme.primaryColor,
+                                            tint = Color(0xFFFFD54F),
                                             modifier = Modifier.size(11.dp)
                                         )
                                         Text(
                                             text = lockBadgeText,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 fontFamily = customization.fontFamily
                                             ),
-                                            color = theme.textColorPrimary
+                                            color = Color(0xFFFFD54F)
                                         )
                                     }
                                 }

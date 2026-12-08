@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.rio_player.R
 import com.example.rio_player.ui.model.PlayerThemeOption
 import com.example.rio_player.ui.performance.LocalPerformanceOptimization
+import com.example.rio_player.ui.theme.drawCuteVaquitaHead
 import com.example.rio_player.ui.performance.LocalScreenAnimationsActive
 import com.example.rio_player.ui.theme.SpecialThemeBackgroundOverlay
 import com.example.rio_player.ui.theme.getCustomization
@@ -167,10 +168,11 @@ fun SplashScreen(
                         .background(baseAuraBrush)
                 )
 
-                // Exclusive rotating Cyber-HUD ring for Kris Dev, Mich Dev & Tito Dev Splash
-                if ((theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) && !isChristmasMode) {
+                // Exclusive rotating Cyber-HUD ring for Kris Dev, Mich Dev, Tito Dev & Joel Dev Splash
+                if ((theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) && !isChristmasMode) {
                     val isKrisSplash = (theme == PlayerThemeOption.DEV_KRIS)
                     val isTitoSplash = (theme == PlayerThemeOption.DEV_TITO)
+                    val isJoelSplash = (theme == PlayerThemeOption.DEV_JOEL)
                     val hudSpinState: State<Float> = if (infiniteTransition != null) {
                         infiniteTransition.animateFloat(
                             initialValue = 0f,
@@ -192,6 +194,7 @@ fun SplashScreen(
                                 val arcCol = when {
                                     isKrisSplash -> if (i % 2 == 0) Color(0xFF00F0FF) else Color(0xFF1A75FF)
                                     isTitoSplash -> if (i % 2 == 0) Color(0xFFFFD6E8) else Color(0xFFF48FB1)
+                                    isJoelSplash -> if (i % 2 == 0) Color(0xFFFF8FA3) else Color(0xFFE5395B)
                                     else -> if (i % 2 == 0) Color(0xFFFF5CFF) else Color(0xFF7C4DFF)
                                 }
                                 drawArc(
@@ -203,8 +206,19 @@ fun SplashScreen(
                                     size = Size(r * 2f, r * 2f),
                                     style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
                                 )
-                                // Orbiting 5-point Stars on Mich Dev & Tito Dev Splash Rings
-                                if (!isKrisSplash) {
+                                if (isJoelSplash) {
+                                    // Orbiting cute mini vaquitas on Joel Dev Splash Ring
+                                    val cowAng = (i * 90.0 - 6.0) * PI / 180.0
+                                    val sx = c.x + (cos(cowAng) * r).toFloat()
+                                    val sy = c.y + (sin(cowAng) * r).toFloat()
+                                    drawCuteVaquitaHead(
+                                        center = Offset(sx, sy),
+                                        radius = 5.4.dp.toPx(),
+                                        rotationDeg = -hudSpinState.value,
+                                        alpha = 0.95f
+                                    )
+                                } else if (!isKrisSplash) {
+                                    // Orbiting 5-point Stars on Mich Dev & Tito Dev Splash Rings
                                     val starAng = (i * 90.0 - 6.0) * PI / 180.0
                                     val sx = c.x + (cos(starAng) * r).toFloat()
                                     val sy = c.y + (sin(starAng) * r).toFloat()
@@ -253,6 +267,7 @@ fun SplashScreen(
                         theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
                         theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
                         theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+                        theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
                         theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
                         theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
                         theme == PlayerThemeOption.MICHX_MONOCHROME -> R.drawable.logo_mich_player_bw
@@ -347,6 +362,17 @@ fun SplashScreen(
                         letterSpacing = 1.4.sp
                     ),
                     color = Color(0xFFFFD6E8)
+                )
+            } else if (theme == PlayerThemeOption.DEV_JOEL) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "GARNET VAQUITA DEV EDITION 🐮",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = customization.fontFamily,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    ),
+                    color = Color(0xFFFFB3C1)
                 )
             }
 

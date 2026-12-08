@@ -12,4 +12,7 @@
     <cache-path
         name="bug_reports"
         path="bug_reports/" />
+    <cache-path
+        name="rio_wrapped"
+        path="rio_wrapped/" />
 </paths>

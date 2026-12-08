@@ -11,10 +11,12 @@ import android.os.BatteryManager
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,10 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BatteryAlert
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
@@ -79,13 +77,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,6 +187,20 @@ fun HeaderStatusStrip(
     } else {
         remember { mutableStateOf(HeaderWeatherSettings()) }
     }
+    val achievementsState by if (!isPreview) {
+        com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+    } else {
+        remember { mutableStateOf(com.example.rio_player.data.RioAchievementsState()) }
+    }
+    val isHeaderWeatherUnlocked = remember(achievementsState.claimedBonusXp, isPreview) {
+        if (isPreview) true
+        else com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).isHeaderWeatherUnlocked
+    }
+    val isHeaderNetworkStatusUnlocked = remember(achievementsState.claimedBonusXp, isPreview) {
+        if (isPreview) true
+        else com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).isHeaderNetworkStatusUnlocked
+    }
+    val isWeatherModeEffective = isHeaderWeatherUnlocked && weatherSettings.displayMode == HeaderDisplayMode.WEATHER
     val weatherState by if (!isPreview) {
         HeaderWeatherManager.weatherState.collectAsState()
     } else {
@@ -271,7 +294,7 @@ fun HeaderStatusStrip(
                             val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 
                             if (level >= 0 && scale > 0) {
-                                realBatteryLevel = (level * 100 / scale.toFloat()).toInt()
+                                realBatteryLevel = ((level * 100f) / scale.toFloat()).toInt().coerceIn(0, 100)
                             }
                             isBatteryCharging = charging
                         }
@@ -309,7 +332,8 @@ fun HeaderStatusStrip(
     val isKrisDev = (theme == PlayerThemeOption.DEV_KRIS)
     val isMichDev = (theme == PlayerThemeOption.DEV_MICH)
     val isTitoDev = (theme == PlayerThemeOption.DEV_TITO)
-    val isDevNeon = isKrisDev || isMichDev || isTitoDev
+    val isJoelDev = (theme == PlayerThemeOption.DEV_JOEL)
+    val isDevNeon = isKrisDev || isMichDev || isTitoDev || isJoelDev
 
     val stripBorder = remember(theme, customization) {
         if (isKrisDev) {
@@ -333,6 +357,13 @@ fun HeaderStatusStrip(
                     listOf(Color(0xFFC25E8A), Color(0xFFFFA6C9), Color(0xFFFFD6E8), Color(0xFFF48FB1))
                 )
             )
+        } else if (isJoelDev) {
+            BorderStroke(
+                1.5.dp,
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF7A0C26), Color(0xFFE5395B), Color(0xFFFF8FA3), Color(0xFFB8173D))
+                )
+            )
         } else {
             customization.borderColor?.let { BorderStroke(customization.borderWidth, it) }
                 ?: BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.25f))
@@ -345,6 +376,8 @@ fun HeaderStatusStrip(
             Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF7C4DFF), Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color.Transparent))
         } else if (isTitoDev) {
             Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFF48FB1), Color.Transparent))
+        } else if (isJoelDev) {
+            Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFB8173D), Color.Transparent))
         } else null
     }
 
@@ -373,7 +406,8 @@ fun HeaderStatusStrip(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left: Real Connected Audio Device Selector OR Live Network Status / Quick Offline Toggle
-                val isNetworkLeftMode = weatherSettings.leftDisplayMode == HeaderLeftDisplayMode.NETWORK_STATUS
+                val isNetworkLeftMode = isHeaderNetworkStatusUnlocked &&
+                    weatherSettings.leftDisplayMode == HeaderLeftDisplayMode.NETWORK_STATUS
                 val isMonochrome = theme == PlayerThemeOption.MICHX_MONOCHROME
                 val leftChipTint = when {
                     !isNetworkLeftMode -> theme.primaryColor
@@ -415,6 +449,7 @@ fun HeaderStatusStrip(
                                 isNetworkLeftMode && !networkBadgeState.isOnlineAndAllowed -> Color(0xFFFFB74D)
                                 isKrisDev -> Color(0xFF00F0FF)
                                 isTitoDev -> Color(0xFFFFD6E8)
+                                isJoelDev -> Color(0xFFFF8FA3)
                                 else -> Color(0xFFFF5CFF)
                             }
                         )
@@ -466,16 +501,18 @@ fun HeaderStatusStrip(
                         isKrisDev -> Color(0xFF00D4FF)
                         isMichDev -> Color(0xFFE040FB)
                         isTitoDev -> Color(0xFFFFA6C9)
+                        isJoelDev -> Color(0xFFE5395B)
                         else -> theme.textColorSecondary
                     }
                     val infoTextColor = when {
                         isKrisDev -> Color(0xFFB8F6FF)
                         isMichDev -> Color(0xFFFFD6FF)
                         isTitoDev -> Color(0xFFFFE4F0)
+                        isJoelDev -> Color(0xFFFFD6DE)
                         else -> theme.textColorSecondary
                     }
 
-                    if (weatherSettings.displayMode == HeaderDisplayMode.WEATHER) {
+                    if (isWeatherModeEffective) {
                         HeaderWeatherStatusSlot(
                             theme = theme,
                             fontFamily = customization.fontFamily,
@@ -503,67 +540,50 @@ fun HeaderStatusStrip(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    val batteryIcon: ImageVector
-                    val batteryColor: Color
-
-                    if (theme == PlayerThemeOption.MICHX_MONOCHROME) {
-                        batteryIcon = if (isBatteryCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull
-                        batteryColor = Color.White
+                    val batteryColor: Color = if (theme == PlayerThemeOption.MICHX_MONOCHROME) {
+                        Color.White
                     } else if (isDevNeon) {
                         when {
-                            isBatteryCharging -> {
-                                batteryIcon = Icons.Default.BatteryChargingFull
-                                batteryColor = when {
-                                    isKrisDev -> Color(0xFF00F0FF)
-                                    isTitoDev -> Color(0xFFFFD6E8)
-                                    else -> Color(0xFFFF5CFF)
-                                }
+                            isBatteryCharging -> when {
+                                isKrisDev -> Color(0xFF00F0FF)
+                                isTitoDev -> Color(0xFFFFD6E8)
+                                isJoelDev -> Color(0xFFFF8FA3)
+                                else -> Color(0xFFFF5CFF)
                             }
-                            realBatteryLevel <= 20 -> {
-                                batteryIcon = Icons.Default.BatteryAlert
-                                batteryColor = Color(0xFFE53935)
-                            }
-                            realBatteryLevel <= 50 -> {
-                                batteryIcon = Icons.Default.BatteryStd
-                                batteryColor = Color(0xFFFFB300)
-                            }
-                            else -> {
-                                batteryIcon = Icons.Default.BatteryFull
-                                batteryColor = when {
-                                    isKrisDev -> Color(0xFF00D4FF)
-                                    isTitoDev -> Color(0xFFFFA6C9)
-                                    else -> Color(0xFFE040FB)
-                                }
+                            realBatteryLevel <= 20 -> Color(0xFFE53935)
+                            realBatteryLevel <= 50 -> Color(0xFFFFB300)
+                            else -> when {
+                                isKrisDev -> Color(0xFF00D4FF)
+                                isTitoDev -> Color(0xFFFFA6C9)
+                                isJoelDev -> Color(0xFFE5395B)
+                                else -> Color(0xFFE040FB)
                             }
                         }
                     } else {
                         when {
-                            isBatteryCharging -> {
-                                batteryIcon = Icons.Default.BatteryChargingFull
-                                batteryColor = Color(0xFF4CAF50)
-                            }
-                            realBatteryLevel <= 20 -> {
-                                batteryIcon = Icons.Default.BatteryAlert
-                                batteryColor = Color(0xFFE53935)
-                            }
-                            realBatteryLevel <= 50 -> {
-                                batteryIcon = Icons.Default.BatteryStd
-                                batteryColor = Color(0xFFFFB300)
-                            }
-                            else -> {
-                                batteryIcon = Icons.Default.BatteryFull
-                                batteryColor = Color(0xFF4CAF50)
-                            }
+                            isBatteryCharging -> Color(0xFF4CAF50)
+                            realBatteryLevel <= 20 -> Color(0xFFE53935)
+                            realBatteryLevel <= 50 -> Color(0xFFFFB300)
+                            else -> Color(0xFF4CAF50)
                         }
                     }
 
-                    Icon(
-                        imageVector = batteryIcon,
-                        contentDescription = "Batería real",
-                        tint = batteryColor,
-                        modifier = Modifier.size(16.dp)
+                    val batteryShellColor = if (theme == PlayerThemeOption.MICHX_MONOCHROME) {
+                        Color.White.copy(alpha = 0.86f)
+                    } else if (realBatteryLevel <= 20 && !isBatteryCharging) {
+                        batteryColor.copy(alpha = 0.90f)
+                    } else {
+                        theme.textColorPrimary.copy(alpha = 0.72f)
+                    }
+
+                    DynamicBatteryIcon(
+                        level = realBatteryLevel,
+                        isCharging = isBatteryCharging,
+                        fillColor = batteryColor,
+                        shellColor = batteryShellColor,
+                        modifier = Modifier.size(width = 11.dp, height = 16.dp)
                     )
-                    Spacer(modifier = Modifier.width(2.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "$realBatteryLevel%",
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -1213,6 +1233,9 @@ private fun HeaderWeatherStatusSlot(
         isForeground &&
         isScreenActive &&
         weatherSettings.displayMode == HeaderDisplayMode.WEATHER &&
+        com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(
+            com.example.rio_player.data.RioAchievementsManager.state.value.claimedBonusXp
+        ).isHeaderWeatherUnlocked &&
         weatherSettings.region != null &&
         networkAvailability.isOnlineAndAllowed
 
@@ -1650,6 +1673,135 @@ private fun getCurrentTimeString(): String {
         append(':')
         if (s < 10) append('0')
         append(s)
+    }
+}
+
+/**
+ * Real-time dynamic vertical battery icon whose inner charge bar fills proportionally to the exact
+ * battery percentage (0%..100%), with a crisp centered charging bolt overlay when plugged in.
+ */
+@Composable
+private fun DynamicBatteryIcon(
+    level: Int,
+    isCharging: Boolean,
+    fillColor: Color,
+    shellColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val clampedLevel = level.coerceIn(0, 100)
+    val animatedFraction by animateFloatAsState(
+        targetValue = clampedLevel / 100f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "dynamicBatteryFill"
+    )
+    val cavityClipPath = remember { Path() }
+    val boltPath = remember { Path() }
+    val description = if (isCharging) "Batería cargando $clampedLevel%" else "Batería $clampedLevel%"
+
+    Canvas(
+        modifier = modifier.semantics { contentDescription = description }
+    ) {
+        val w = size.width
+        val h = size.height
+        val strokePx = 1.25.dp.toPx().coerceAtLeast(1f)
+        val halfStroke = strokePx * 0.5f
+
+        // 1. Top positive battery terminal cap
+        val capW = w * 0.44f
+        val capH = (h * 0.12f).coerceAtLeast(1.6.dp.toPx())
+        val capLeft = (w - capW) * 0.5f
+        val capCorner = (capH * 0.45f).coerceAtLeast(1f)
+        val capColor = if (animatedFraction >= 0.98f) fillColor else shellColor
+        drawRoundRect(
+            color = capColor,
+            topLeft = Offset(capLeft, 0f),
+            size = Size(capW, capH + strokePx * 0.4f),
+            cornerRadius = CornerRadius(capCorner, capCorner)
+        )
+
+        // 2. Main battery body outline & subtle translucent empty cavity
+        val bodyTop = capH + 0.35.dp.toPx()
+        val bodyH = (h - bodyTop).coerceAtLeast(4f)
+        val bodyCorner = 2.1.dp.toPx()
+
+        drawRoundRect(
+            color = shellColor.copy(alpha = 0.16f),
+            topLeft = Offset(halfStroke, bodyTop + halfStroke),
+            size = Size((w - strokePx).coerceAtLeast(1f), (bodyH - strokePx).coerceAtLeast(1f)),
+            cornerRadius = CornerRadius(bodyCorner, bodyCorner)
+        )
+
+        // 3. Dynamic real-level inner fill (bottom-up, clipped cleanly to rounded inner cavity)
+        val inset = strokePx + 0.75.dp.toPx()
+        val innerLeft = inset
+        val innerTop = bodyTop + inset
+        val innerW = (w - inset * 2f).coerceAtLeast(1f)
+        val innerH = (bodyH - inset * 2f).coerceAtLeast(1f)
+        val innerCorner = (bodyCorner - 0.8.dp.toPx()).coerceAtLeast(0.8f)
+
+        if (clampedLevel > 0 && animatedFraction > 0.005f) {
+            val minVisibleH = 1.2.dp.toPx().coerceAtMost(innerH)
+            val fillH = (innerH * animatedFraction).coerceIn(minVisibleH, innerH)
+            val fillTop = innerTop + (innerH - fillH)
+
+            cavityClipPath.reset()
+            cavityClipPath.addRoundRect(
+                RoundRect(
+                    rect = Rect(innerLeft, innerTop, innerLeft + innerW, innerTop + innerH),
+                    cornerRadius = CornerRadius(innerCorner, innerCorner)
+                )
+            )
+
+            clipPath(cavityClipPath) {
+                drawRect(
+                    color = fillColor,
+                    topLeft = Offset(innerLeft, fillTop),
+                    size = Size(innerW, fillH)
+                )
+                // Subtle glossy vertical edge highlight for realistic battery depth
+                drawRect(
+                    color = Color.White.copy(alpha = 0.24f),
+                    topLeft = Offset(innerLeft, fillTop),
+                    size = Size((innerW * 0.24f).coerceAtLeast(1f), fillH)
+                )
+            }
+        }
+
+        // Crisp rounded battery shell border on top
+        drawRoundRect(
+            color = shellColor,
+            topLeft = Offset(halfStroke, bodyTop + halfStroke),
+            size = Size((w - strokePx).coerceAtLeast(1f), (bodyH - strokePx).coerceAtLeast(1f)),
+            cornerRadius = CornerRadius(bodyCorner, bodyCorner),
+            style = Stroke(width = strokePx)
+        )
+
+        // 4. Charging lightning bolt centered cleanly over the live charge level
+        if (isCharging) {
+            val cx = w * 0.5f
+            val cy = bodyTop + bodyH * 0.5f
+            val bw = innerW * 0.82f
+            val bh = innerH * 0.76f
+
+            boltPath.reset()
+            boltPath.moveTo(cx + bw * 0.14f, cy - bh * 0.50f)
+            boltPath.lineTo(cx - bw * 0.42f, cy + bh * 0.06f)
+            boltPath.lineTo(cx - bw * 0.02f, cy + bh * 0.06f)
+            boltPath.lineTo(cx - bw * 0.16f, cy + bh * 0.50f)
+            boltPath.lineTo(cx + bw * 0.42f, cy - bh * 0.06f)
+            boltPath.lineTo(cx + bw * 0.02f, cy - bh * 0.06f)
+            boltPath.close()
+
+            drawPath(
+                path = boltPath,
+                color = Color.Black.copy(alpha = 0.78f),
+                style = Stroke(width = 1.4.dp.toPx(), join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = boltPath,
+                color = Color.White
+            )
+        }
     }
 }
 

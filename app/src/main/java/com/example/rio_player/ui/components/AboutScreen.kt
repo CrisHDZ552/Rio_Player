@@ -153,6 +153,7 @@ fun AboutScreen(
                                         currentTheme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
                                         currentTheme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
                                         currentTheme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+                                        currentTheme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
                                         currentTheme == PlayerThemeOption.ANGX_DELTARUNE || currentTheme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
                                         currentTheme == PlayerThemeOption.MICHX_NEON_PURPLE || currentTheme == PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
                                         currentTheme == PlayerThemeOption.MICHX_MONOCHROME -> R.drawable.logo_mich_player_bw
@@ -281,15 +282,30 @@ fun AboutScreen(
                                     .padding(20.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                UserAvatarView(
-                                    avatarEmoji = "🦦",
-                                    avatarUriString = null,
-                                    sizeDp = 48,
-                                    textSizeSp = 28,
-                                    colorFilter = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) {
-                                        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-                                    } else null
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = 2.dp,
+                                            color = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) Color.White else Color(0xFF00E5FF),
+                                            shape = CircleShape
+                                        )
+                                        .background(Color(0xFF061A2B)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.logo_nut_player),
+                                        contentDescription = "Logo Nutria de Kris",
+                                        contentScale = ContentScale.Crop,
+                                        colorFilter = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) {
+                                            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                                        } else null,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column {
                                     Text(
@@ -361,7 +377,7 @@ fun AboutScreen(
                                         color = currentTheme.textColorSecondary
                                     )
                                     Text(
-                                        text = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) "Mich" else "Mich",
+                                        text = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) "Mich" else "Mich 🦝",
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = customization.fontFamily
@@ -373,6 +389,69 @@ fun AboutScreen(
                                         text = tr("Parte del equipo de testing y mi mejor amigo", "Part of the testing team and my best friend"),
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
                                         color = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) currentTheme.primaryColor else Color(0xFFEA80FC)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Testing & Friend Credit Card: Yael 🐄
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = customization.cardShape,
+                            colors = CardDefaults.cardColors(containerColor = currentTheme.cardContainerColor)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = 2.dp,
+                                            color = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) Color.White else Color(0xFFE5395B),
+                                            shape = CircleShape
+                                        )
+                                        .background(Color(0xFF2B0610)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.logo_joel_player),
+                                        contentDescription = "Logo Vaca de Yael",
+                                        contentScale = ContentScale.Crop,
+                                        colorFilter = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) {
+                                            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                                        } else null,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column {
+                                    Text(
+                                        text = tr("Equipo de Testing & Amigo", "Testing Team & Friend"),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = customization.fontFamily),
+                                        color = currentTheme.textColorSecondary
+                                    )
+                                    Text(
+                                        text = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) "Yael" else "Yael 🐄",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.textColorPrimary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = tr("Parte del equipo de testing y mi amigo", "Part of the testing team and my friend"),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
+                                        color = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) currentTheme.primaryColor else Color(0xFFFF8FA3)
                                     )
                                 }
                             }

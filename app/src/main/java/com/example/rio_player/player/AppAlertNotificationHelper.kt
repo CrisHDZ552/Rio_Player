@@ -83,7 +83,7 @@ object AppAlertNotificationHelper {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val smallIcon = ThemeArtworkGenerator.resolveSmallNotificationIcon(theme)
+        val smallIcon = ThemeArtworkGenerator.resolveSmallNotificationIcon(context, theme)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)

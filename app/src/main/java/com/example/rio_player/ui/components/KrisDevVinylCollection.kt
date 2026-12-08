@@ -238,6 +238,7 @@ private fun KrisDev8BitVinylContent(
     modifier: Modifier = Modifier
 ) {
     val haloSize = discSize + 14.dp
+    val pinnedIcon = rememberActivePinnedIcon()
     val otterSprite = rememberPixelatedBlueOtterSprite(gridSize = 22)
     val haloBrush = remember {
         Brush.radialGradient(
@@ -302,7 +303,7 @@ private fun KrisDev8BitVinylContent(
                 filterQuality = FilterQuality.None
             )
 
-            if (otterSprite != null) {
+            if (pinnedIcon == null && otterSprite != null) {
                 val spriteSide = (size.minDimension * 0.35f).toInt().coerceAtLeast(1)
                 val topLeftX = ((size.width - spriteSide) / 2f).toInt()
                 val topLeftY = ((size.height - spriteSide) / 2f).toInt()
@@ -313,6 +314,21 @@ private fun KrisDev8BitVinylContent(
                     filterQuality = FilterQuality.None
                 )
             }
+        }
+        if (pinnedIcon != null) {
+            Image(
+                painter = painterResource(id = pinnedIcon.iconDrawableRes),
+                contentDescription = pinnedIcon.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(discSize * 0.40f)
+                    .graphicsLayer {
+                        val rawRot = rotationProvider?.invoke() ?: rotationDegrees
+                        rotationZ = ((rawRot / 6f).toInt() * 6f)
+                    }
+                    .clip(CircleShape)
+                    .border(1.5.dp, Color(0xFF00E5FF), CircleShape)
+            )
         }
     }
 }
@@ -742,7 +758,8 @@ fun KrisDevVinylEmblem(
                 )
             }
 
-            // 7. Center Label with Blue Otter Emblem & Luminous Ice-Cyan Halo Ring
+            // 7. Center Label with Blue Otter Emblem (or User's Pinned Icon!)
+            val pinnedIcon = rememberActivePinnedIcon()
             Box(
                 modifier = Modifier
                     .size(labelSize)
@@ -763,14 +780,25 @@ fun KrisDevVinylEmblem(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_otter_blue_art),
-                    contentDescription = "Nutria Azul Kris Dev",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(6.dp)
-                )
+                if (pinnedIcon != null) {
+                    Image(
+                        painter = painterResource(id = pinnedIcon.iconDrawableRes),
+                        contentDescription = pinnedIcon.displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_launcher_otter_blue_art),
+                        contentDescription = "Nutria Azul Kris Dev",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp)
+                    )
+                }
             }
         }
     }

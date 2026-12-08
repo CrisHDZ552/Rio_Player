@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LinkOff
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Wifi
@@ -128,6 +132,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.luminance
 import com.example.rio_player.data.AppLanguageManager
@@ -169,6 +174,9 @@ import com.example.rio_player.data.evaluateNetworkPolicy
 import com.example.rio_player.data.formatBackupSize
 import com.example.rio_player.data.formatTemperature
 import com.example.rio_player.data.resolveHeaderNetworkBadgeState
+import com.example.rio_player.player.ShakeAction
+import com.example.rio_player.player.ShakeGestureManager
+import com.example.rio_player.player.ShakeSensitivity
 import com.example.rio_player.ui.i18n.tr
 import com.example.rio_player.ui.model.MusicFolder
 import com.example.rio_player.ui.model.PlayerThemeOption
@@ -534,27 +542,45 @@ internal fun SettingsProfileSubScreen(
                         )
                     }
 
+                    val achievementsState by com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+                    val currentRpgLevel = remember(achievementsState.claimedBonusXp) {
+                        com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).level
+                    }
+                    val stateStore = remember(context) { com.example.rio_player.data.PlaybackStateStore(context) }
+                    val isTempAdminUnlocked = remember { stateStore.isTempAdminThemesUnlocked() }
+                    val isCustomPhotoUnlocked = (currentRpgLevel >= 10) || isTempAdminUnlocked
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = onPickPhotoOrGifClick,
+                            onClick = {
+                                if (isCustomPhotoUnlocked) {
+                                    onPickPhotoOrGifClick()
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "🔒 Subir Foto o GIF de Perfil requiere Rio Nivel 10 ✨",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = currentTheme.primaryColor,
-                                contentColor = onPrimaryColor
+                                containerColor = if (isCustomPhotoUnlocked) currentTheme.primaryColor else currentTheme.surfaceColor.copy(alpha = 0.5f),
+                                contentColor = if (isCustomPhotoUnlocked) onPrimaryColor else currentTheme.textColorSecondary
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Image,
+                                imageVector = if (isCustomPhotoUnlocked) Icons.Default.Image else Icons.Default.Lock,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = tr("Foto o GIF", "Photo or GIF"),
+                                text = if (isCustomPhotoUnlocked) tr("Foto o GIF", "Photo or GIF") else tr("Foto o GIF (Nv.10 🔒)", "Photo or GIF (Lvl 10 🔒)"),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = customization.fontFamily
@@ -644,43 +670,92 @@ internal fun SettingsProfileSubScreen(
                         color = currentTheme.textColorSecondary
                     )
 
+                    val achievementsState by com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+                    val currentRpgLevel = remember(achievementsState.claimedBonusXp) {
+                        com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).level
+                    }
+                    val stateStore = remember(context) { com.example.rio_player.data.PlaybackStateStore(context) }
+                    val isTempAdminUnlocked = remember { stateStore.isTempAdminThemesUnlocked() }
+
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(UserProfileManager.AVATAR_PRESETS) { avatar ->
+                            val reqLevel = UserProfileManager.getRequiredLevelForAvatar(avatar)
+                            val isUnlocked = (currentRpgLevel >= reqLevel) || isTempAdminUnlocked
                             val isSelected = (avatar == userAvatarInput) && userAvatarUriInput.isNullOrEmpty()
+
                             Box(
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) currentTheme.primaryColor
-                                        else currentTheme.surfaceColor.copy(alpha = 0.65f)
+                                        when {
+                                            isSelected -> currentTheme.primaryColor
+                                            !isUnlocked -> currentTheme.surfaceColor.copy(alpha = 0.35f)
+                                            else -> currentTheme.surfaceColor.copy(alpha = 0.65f)
+                                        }
                                     )
                                     .border(
                                         width = if (isSelected) 2.dp else 1.dp,
                                         color = if (isSelected) currentTheme.primaryColor else dividerColor,
                                         shape = CircleShape
                                     )
-                                    .clickable { onSelectEmojiPreset(avatar) },
+                                    .clickable {
+                                        if (isUnlocked) {
+                                            onSelectEmojiPreset(avatar)
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Avatar \"$avatar\" bloqueado. Alcanza el Rio Nivel $reqLevel para desbloquearlo ✨",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isMonochrome) {
-                                    androidx.compose.foundation.Canvas(modifier = Modifier.size(46.dp)) {
-                                        val densityVal = density
-                                        val p = android.graphics.Paint()
-                                        p.textSize = 22 * densityVal
-                                        p.textAlign = android.graphics.Paint.Align.CENTER
-                                        p.colorFilter = android.graphics.ColorMatrixColorFilter(
-                                            android.graphics.ColorMatrix().apply { setSaturation(0f) }
-                                        )
-                                        drawContext.canvas.nativeCanvas.drawText(
-                                            avatar,
-                                            size.width / 2f,
-                                            size.height / 2f + (22 * densityVal / 3.5f),
-                                            p
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isMonochrome) {
+                                        androidx.compose.foundation.Canvas(modifier = Modifier.size(48.dp)) {
+                                            val densityVal = density
+                                            val p = android.graphics.Paint()
+                                            p.textSize = 22 * densityVal
+                                            p.textAlign = android.graphics.Paint.Align.CENTER
+                                            p.colorFilter = android.graphics.ColorMatrixColorFilter(
+                                                android.graphics.ColorMatrix().apply { setSaturation(if (isUnlocked) 0f else 0f) }
+                                            )
+                                            p.alpha = if (isUnlocked) 255 else 110
+                                            drawContext.canvas.nativeCanvas.drawText(
+                                                avatar,
+                                                size.width / 2f,
+                                                size.height / 2f + (22 * densityVal / 3.5f),
+                                                p
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = avatar,
+                                            fontSize = 22.sp,
+                                            modifier = Modifier.graphicsLayer { alpha = if (isUnlocked) 1f else 0.38f }
                                         )
                                     }
-                                } else {
-                                    Text(text = avatar, fontSize = 22.sp)
+
+                                    if (!isUnlocked) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.78f),
+                                            border = BorderStroke(1.dp, Color(0xFFFFD54F)),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .offset(x = 2.dp, y = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "Nv.$reqLevel",
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFFFD54F),
+                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1331,6 +1406,14 @@ internal fun SettingsPersonalizationSubScreen(
     }
     val isWeatherSelected = weatherSettings.displayMode == HeaderDisplayMode.WEATHER
     val isWeatherOnline = weatherNetworkAvailability.isOnlineAndAllowed
+    val achievementsState by com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+    val rpgLevelProgress = remember(achievementsState.claimedBonusXp) {
+        com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp)
+    }
+    val isHeaderWeatherUnlocked = rpgLevelProgress.isHeaderWeatherUnlocked
+    val isHeaderNetworkStatusUnlocked = rpgLevelProgress.isHeaderNetworkStatusUnlocked
+    val effectiveWeatherSelected = isHeaderWeatherUnlocked && isWeatherSelected
+    val effectiveNetworkLeftSelected = isHeaderNetworkStatusUnlocked && isNetworkLeftSelected
     val savedRegion = weatherSettings.region
     val activeSnapshot = (weatherState as? WeatherLoadState.Ready)?.snapshot
 
@@ -1568,7 +1651,7 @@ internal fun SettingsPersonalizationSubScreen(
                     }
 
                     HeaderIndicatorPreviewStrip(
-                        isNetworkLeftMode = isNetworkLeftSelected,
+                        isNetworkLeftMode = effectiveNetworkLeftSelected,
                         networkBadgeState = headerNetworkBadgeState,
                         isEnglish = isEnglishUi,
                         isWeatherMode = isWeatherSelected,
@@ -1599,7 +1682,7 @@ internal fun SettingsPersonalizationSubScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val audioLeftBg by animateColorAsState(
-                                targetValue = if (!isNetworkLeftSelected) currentTheme.primaryColor else Color.Transparent,
+                                targetValue = if (!effectiveNetworkLeftSelected) currentTheme.primaryColor else Color.Transparent,
                                 animationSpec = tween(180),
                                 label = "headerLeftAudioBg"
                             )
@@ -1621,16 +1704,16 @@ internal fun SettingsPersonalizationSubScreen(
                                     Icon(
                                         imageVector = Icons.Default.Headphones,
                                         contentDescription = null,
-                                        tint = if (!isNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
+                                        tint = if (!effectiveNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = tr("Audio", "Audio"),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (!isNetworkLeftSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            fontWeight = if (!effectiveNetworkLeftSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                             fontFamily = customization.fontFamily
                                         ),
-                                        color = if (!isNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
+                                        color = if (!effectiveNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1638,17 +1721,34 @@ internal fun SettingsPersonalizationSubScreen(
                             }
 
                             val networkLeftBg by animateColorAsState(
-                                targetValue = if (isNetworkLeftSelected) currentTheme.primaryColor else Color.Transparent,
+                                targetValue = if (effectiveNetworkLeftSelected) currentTheme.primaryColor else Color.Transparent,
                                 animationSpec = tween(180),
                                 label = "headerLeftNetworkBg"
                             )
+                            val networkLeftLabelColor = when {
+                                !isHeaderNetworkStatusUnlocked -> currentTheme.textColorSecondary.copy(alpha = 0.52f)
+                                effectiveNetworkLeftSelected -> onPrimaryColor
+                                else -> currentTheme.textColorSecondary
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(networkLeftBg)
                                     .clickable {
-                                        HeaderWeatherManager.setLeftDisplayMode(context, HeaderLeftDisplayMode.NETWORK_STATUS)
+                                        if (!isHeaderNetworkStatusUnlocked) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (isEnglishUi) {
+                                                    "🔒 Reach Rio Level 18 in Levels & Achievements to unlock Network Status on the top bar"
+                                                } else {
+                                                    "🔒 Alcanza Rio Nivel 18 en Niveles y Logros para desbloquear el Estado de red en la barra superior"
+                                                },
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            HeaderWeatherManager.setLeftDisplayMode(context, HeaderLeftDisplayMode.NETWORK_STATUS)
+                                        }
                                     }
                                     .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
@@ -1658,25 +1758,36 @@ internal fun SettingsPersonalizationSubScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = headerNetworkBadgeIcon(headerNetworkBadgeState),
+                                        imageVector = if (isHeaderNetworkStatusUnlocked) headerNetworkBadgeIcon(headerNetworkBadgeState) else Icons.Default.Lock,
                                         contentDescription = null,
-                                        tint = if (isNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
+                                        tint = networkLeftLabelColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = tr("Estado de red", "Network"),
+                                        text = if (isHeaderNetworkStatusUnlocked) tr("Estado de red", "Network") else tr("Red (Nv. 18)", "Network (Lv. 18)"),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isNetworkLeftSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            fontWeight = if (effectiveNetworkLeftSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                             fontFamily = customization.fontFamily
                                         ),
-                                        color = if (isNetworkLeftSelected) onPrimaryColor else currentTheme.textColorSecondary,
+                                        color = networkLeftLabelColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
-                        if (isNetworkLeftSelected) {
+                        if (!isHeaderNetworkStatusUnlocked) {
+                            Text(
+                                text = tr(
+                                    "🔒 Recompensa especial de Rio Nivel 18: desbloquea mostrar el Estado de red en el lado izquierdo de la barra superior.",
+                                    "🔒 Rio Level 18 special reward: unlocks showing Network Status on the left side of the top bar."
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = customization.fontFamily
+                                ),
+                                color = currentTheme.textColorSecondary
+                            )
+                        } else if (effectiveNetworkLeftSelected) {
                             Text(
                                 text = tr(
                                     "Toca el indicador de red arriba para activar o desactivar rápido el modo sin conexión.",
@@ -1710,7 +1821,7 @@ internal fun SettingsPersonalizationSubScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val clockBg by animateColorAsState(
-                                targetValue = if (!isWeatherSelected) currentTheme.primaryColor else Color.Transparent,
+                                targetValue = if (!effectiveWeatherSelected) currentTheme.primaryColor else Color.Transparent,
                                 animationSpec = tween(180),
                                 label = "headerClockBg"
                             )
@@ -1732,22 +1843,22 @@ internal fun SettingsPersonalizationSubScreen(
                                     Icon(
                                         imageVector = Icons.Default.AccessTime,
                                         contentDescription = null,
-                                        tint = if (!isWeatherSelected) onPrimaryColor else currentTheme.textColorSecondary,
+                                        tint = if (!effectiveWeatherSelected) onPrimaryColor else currentTheme.textColorSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = tr("Hora", "Clock"),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (!isWeatherSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            fontWeight = if (!effectiveWeatherSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                             fontFamily = customization.fontFamily
                                         ),
-                                        color = if (!isWeatherSelected) onPrimaryColor else currentTheme.textColorSecondary
+                                        color = if (!effectiveWeatherSelected) onPrimaryColor else currentTheme.textColorSecondary
                                     )
                                 }
                             }
 
                             val weatherBg by animateColorAsState(
-                                targetValue = if (isWeatherSelected) {
+                                targetValue = if (effectiveWeatherSelected) {
                                     if (isWeatherOnline) currentTheme.primaryColor else currentTheme.textColorSecondary.copy(alpha = 0.25f)
                                 } else {
                                     Color.Transparent
@@ -1756,7 +1867,8 @@ internal fun SettingsPersonalizationSubScreen(
                                 label = "headerWeatherBg"
                             )
                             val weatherLabelColor = when {
-                                isWeatherSelected && isWeatherOnline -> onPrimaryColor
+                                !isHeaderWeatherUnlocked -> currentTheme.textColorSecondary.copy(alpha = 0.52f)
+                                effectiveWeatherSelected && isWeatherOnline -> onPrimaryColor
                                 !isWeatherOnline -> currentTheme.textColorSecondary.copy(alpha = 0.55f)
                                 else -> currentTheme.textColorSecondary
                             }
@@ -1766,7 +1878,17 @@ internal fun SettingsPersonalizationSubScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(weatherBg)
                                     .clickable {
-                                        if (!isWeatherOnline) {
+                                        if (!isHeaderWeatherUnlocked) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (isEnglishUi) {
+                                                    "🔒 Reach Rio Level 13 in Levels & Achievements to unlock Header Weather"
+                                                } else {
+                                                    "🔒 Alcanza Rio Nivel 13 en Niveles y Logros para desbloquear el Clima en la barra superior"
+                                                },
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        } else if (!isWeatherOnline) {
                                             android.widget.Toast.makeText(
                                                 context,
                                                 HeaderWeatherManager.getOfflineExplanation(
@@ -1788,21 +1910,37 @@ internal fun SettingsPersonalizationSubScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (isWeatherOnline) Icons.Default.WbSunny else Icons.Default.CloudOff,
+                                        imageVector = when {
+                                            !isHeaderWeatherUnlocked -> Icons.Default.Lock
+                                            isWeatherOnline -> Icons.Default.WbSunny
+                                            else -> Icons.Default.CloudOff
+                                        },
                                         contentDescription = null,
                                         tint = weatherLabelColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = tr("Clima", "Weather"),
+                                        text = if (isHeaderWeatherUnlocked) tr("Clima", "Weather") else tr("Clima (Nv. 13)", "Weather (Lv. 13)"),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isWeatherSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            fontWeight = if (effectiveWeatherSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                             fontFamily = customization.fontFamily
                                         ),
                                         color = weatherLabelColor
                                     )
                                 }
                             }
+                        }
+                        if (!isHeaderWeatherUnlocked) {
+                            Text(
+                                text = tr(
+                                    "🔒 Recompensa especial de Rio Nivel 13: desbloquea cambiar la hora por el clima en la barra superior.",
+                                    "🔒 Rio Level 13 special reward: unlocks replacing the clock with live weather on the top bar."
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = customization.fontFamily
+                                ),
+                                color = currentTheme.textColorSecondary
+                            )
                         }
                     }
 
@@ -2593,6 +2731,154 @@ internal fun SettingsPlaybackSubScreen(
                 )
             }
         }
+
+        // Configurable Shake Gesture Section (Agitar el teléfono)
+        item {
+            val shakeContext = LocalContext.current
+            val shakeSettings by ShakeGestureManager.settings.collectAsState()
+            LaunchedEffect(shakeContext) {
+                ShakeGestureManager.ensureLoaded(shakeContext)
+            }
+
+            SettingsSectionContainer(
+                sectionLabel = tr("GESTO AL AGITAR (SHAKE)", "SHAKE GESTURE"),
+                theme = currentTheme,
+                customization = customization,
+                borderColor = cardBorderColor
+            ) {
+                SettingsToggleRow(
+                    icon = Icons.Default.Vibration,
+                    title = tr("Activar gesto al agitar", "Enable shake gesture"),
+                    subtitle = if (shakeSettings.enabled) {
+                        "Acción: ${shakeSettings.action.titleEs} • Sensibilidad ${shakeSettings.sensitivity.labelEs}"
+                    } else {
+                        "Agita tu teléfono para cambiar canción o ejecutar una acción rápida"
+                    },
+                    checked = shakeSettings.enabled,
+                    onCheckedChange = { enabled ->
+                        ShakeGestureManager.updateSettings(shakeContext) { it.copy(enabled = enabled) }
+                    },
+                    theme = currentTheme,
+                    fontFamily = customization.fontFamily,
+                    switchColors = switchColors
+                )
+
+                AnimatedVisibility(
+                    visible = shakeSettings.enabled,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HorizontalDivider(color = dividerColor)
+
+                        Text(
+                            text = "¿Qué hacer al agitar el teléfono?",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = currentTheme.textColorPrimary
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ShakeAction.entries.forEach { option ->
+                                val isSelected = shakeSettings.action == option
+                                Surface(
+                                    onClick = {
+                                        ShakeGestureManager.updateSettings(shakeContext) { it.copy(action = option) }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) currentTheme.primaryColor.copy(alpha = 0.2f) else currentTheme.surfaceColor.copy(alpha = 0.55f),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) currentTheme.primaryColor else dividerColor
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = option.titleEs,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    fontFamily = customization.fontFamily
+                                                ),
+                                                color = if (isSelected) currentTheme.primaryColor else currentTheme.textColorPrimary
+                                            )
+                                            Text(
+                                                text = option.descriptionEs,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                                                color = currentTheme.textColorSecondary
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = currentTheme.primaryColor,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Sensibilidad del acelerómetro",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = currentTheme.textColorPrimary
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ShakeSensitivity.entries.forEach { sens ->
+                                val isChosen = shakeSettings.sensitivity == sens
+                                Surface(
+                                    onClick = {
+                                        ShakeGestureManager.updateSettings(shakeContext) { it.copy(sensitivity = sens) }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isChosen) currentTheme.primaryColor else currentTheme.surfaceColor.copy(alpha = 0.55f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isChosen) currentTheme.primaryColor else dividerColor
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = sens.labelEs,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = if (isChosen) onPrimaryColor else currentTheme.textColorPrimary,
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2612,6 +2898,29 @@ internal fun SettingsPerformanceSubScreen(
     val perfState = LocalPerformanceOptimization.current
     val perfController = LocalPerformanceController.current
     val perfSettings = perfState.settings
+    val stateStore = remember(context) { PlaybackStateStore(context) }
+    val achievementsState by com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+    LaunchedEffect(context) {
+        com.example.rio_player.data.RioAchievementsManager.ensureLoaded(context)
+        stateStore.hasClaimedLevel3FpsReward()
+    }
+    val currentRpgLevel = remember(achievementsState.claimedBonusXp) {
+        com.example.rio_player.data.RioAchievementsManager.computeRpgProgress(achievementsState.claimedBonusXp).level
+    }
+    val liveLevel3FpsClaimed by PlaybackStateStore.level3FpsRewardClaimedFlow.collectAsState()
+    val isTempAdminUnlocked = remember(context) { stateStore.isTempAdminThemesUnlocked() }
+    val isFpsCounterUnlocked = liveLevel3FpsClaimed || stateStore.hasClaimedLevel3FpsReward() || isTempAdminUnlocked
+    val lockedFpsToastMsg = if (currentRpgLevel >= com.example.rio_player.data.RioAchievementsManager.SPECIAL_LEVEL_3_MILESTONE) {
+        tr(
+            "🎁 Ya eres Rio Nivel $currentRpgLevel: reclama el Contador de FPS en Niveles y Logros > Niveles",
+            "🎁 Claim your FPS Counter reward in Levels & Achievements > Levels"
+        )
+    } else {
+        tr(
+            "🔒 Alcanza Rio Nivel 3 y reclama la recompensa en Niveles y Logros para desbloquear el Contador de FPS",
+            "🔒 Reach Rio Level 3 and claim the reward in Levels & Achievements to unlock the FPS counter"
+        )
+    }
     val maxDisplayHz = remember(context) { detectMaxDisplayRefreshRateHz(context) }
     val fpsChoices = remember {
         listOf(
@@ -2884,14 +3193,32 @@ internal fun SettingsPerformanceSubScreen(
 
                 SettingsToggleRow(
                     icon = Icons.Default.Speed,
-                    title = tr("Mostrar contador de FPS", "Show FPS counter"),
-                    subtitle = tr(
-                        "Muestra los FPS en vivo en la esquina superior derecha",
-                        "Shows live FPS in the top-right corner"
-                    ),
-                    checked = perfSettings.showFpsCounterEnabled,
+                    title = if (isFpsCounterUnlocked) {
+                        tr("Mostrar contador de FPS", "Show FPS counter")
+                    } else {
+                        tr("Mostrar contador de FPS (Nv. 3)", "Show FPS counter (Lv. 3)")
+                    },
+                    subtitle = when {
+                        isFpsCounterUnlocked -> tr(
+                            "Muestra los FPS en vivo en la esquina superior derecha",
+                            "Shows live FPS in the top-right corner"
+                        )
+                        currentRpgLevel >= com.example.rio_player.data.RioAchievementsManager.SPECIAL_LEVEL_3_MILESTONE -> tr(
+                            "🎁 Ya eres Rio Nivel $currentRpgLevel • Reclámalo en Niveles y Logros > Niveles",
+                            "🎁 You reached Rio Level $currentRpgLevel • Claim it in Levels & Achievements"
+                        )
+                        else -> tr(
+                            "🔒 Recompensa de Rio Nivel 3 • Sube a Nivel 3 y reclámala en Niveles y Logros",
+                            "🔒 Rio Level 3 reward • Reach Level 3 and claim it in Levels & Achievements"
+                        )
+                    },
+                    checked = isFpsCounterUnlocked && perfSettings.showFpsCounterEnabled,
                     onCheckedChange = { enabled ->
-                        perfController.updateSettings { it.copy(showFpsCounterEnabled = enabled) }
+                        if (!isFpsCounterUnlocked) {
+                            android.widget.Toast.makeText(context, lockedFpsToastMsg, android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            perfController.updateSettings { it.copy(showFpsCounterEnabled = enabled) }
+                        }
                     },
                     theme = currentTheme,
                     fontFamily = customization.fontFamily,
@@ -3439,6 +3766,8 @@ internal fun SettingsNetworkSubScreen(
                 )
             }
         }
+
+        // Configurable Shake Gesture Section removed from Network subscreen (lives in Playback)
     }
 }
 

@@ -13,8 +13,18 @@ data class Song(
     val gradientColors: List<Color>,
     val folderPath: String = "/storage/emulated/0/Music",
     val folderName: String = "Música",
-    val filePath: String = ""
+    val filePath: String = "",
+    val isOnline: Boolean = false,
+    val onlineUrl: String? = null,
+    val streamUrl: String? = null,
+    val artworkUrl: String? = null,
+    val onlineSourceLabel: String? = null,
+    val customCoverPath: String? = null,
+    val dateAddedSeconds: Long = 0L
 ) {
+    val isExternalOnlyOnline: Boolean
+        get() = isOnline && streamUrl.isNullOrBlank()
+
     fun formatTime(seconds: Int): String {
         val safeSec = seconds.coerceAtLeast(0)
         val mins = safeSec / 60

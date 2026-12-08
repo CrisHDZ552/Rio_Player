@@ -71,11 +71,15 @@ class RioPlayerWidgetProvider : AppWidgetProvider() {
             val appContext = context.applicationContext
             if (!widgetUpdatePending.compareAndSet(false, true)) return
             widgetExecutor.execute {
+                // Coalesce bursts of track skips so MIUI/HyperOS Launcher receives 1 clean update instead of N
+                try {
+                    Thread.sleep(220L)
+                } catch (_: InterruptedException) {}
                 widgetUpdatePending.set(false)
                 runCatching {
                     val manager = AppWidgetManager.getInstance(appContext)
 
-                    // 1. Update Main Player Widgets
+                    // 1. Update Main Player Widgets (fast-exit if user has no widgets pinned)
                     val playerComponent = ComponentName(appContext, RioPlayerWidgetProvider::class.java)
                     val playerIds = manager.getAppWidgetIds(playerComponent)
                     for (appWidgetId in playerIds) {
@@ -345,6 +349,7 @@ class RioPlayerWidgetProvider : AppWidgetProvider() {
             theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
             theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
             theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+            theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
             theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
             theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
             theme == PlayerThemeOption.MICHX_MONOCHROME -> R.drawable.logo_mich_player_bw
@@ -649,6 +654,7 @@ class RioPlayerWidgetProvider : AppWidgetProvider() {
                 PlayerThemeOption.DEV_MICH -> PlaybackStateStore(context).getMichDevVinylStyle()
                 PlayerThemeOption.DEV_KRIS -> PlaybackStateStore(context).getKrisDevVinylStyle()
                 PlayerThemeOption.DEV_TITO -> PlaybackStateStore(context).getTitoDevVinylStyle()
+                PlayerThemeOption.DEV_JOEL -> PlaybackStateStore(context).getJoelDevVinylStyle()
                 else -> ""
             }
             val cacheKey = "${theme.name}_${vinylKey}_$hasSong"

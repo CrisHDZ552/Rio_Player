@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class TextureType {
-    NONE, N64_CRT_POLYGON, GAMEBOY_LCD, CASSETTE_TAPE, KRIX_OTTER_BLUE_NEON, KRIS_DEV_CYBER_NEON, MICH_DEV_SYNTH_NEON, TITO_DEV_STARLIGHT_PINK, KRIX_OTTER_RIVER, KRIX_RIOLU_AURA, TITOX_RED_PANDA_FOREST, KRIX_FOX_FIRE, MICHX_MONOCHROME_BW, ANGX_DELTARUNE_FOUNTAIN
+    NONE, N64_CRT_POLYGON, GAMEBOY_LCD, CASSETTE_TAPE, KRIX_OTTER_BLUE_NEON, KRIS_DEV_CYBER_NEON, MICH_DEV_SYNTH_NEON, TITO_DEV_STARLIGHT_PINK, JOEL_DEV_GARNET_COWS, KRIX_OTTER_RIVER, KRIX_RIOLU_AURA, TITOX_RED_PANDA_FOREST, KRIX_FOX_FIRE, MICHX_MONOCHROME_BW, ANGX_DELTARUNE_FOUNTAIN, CHRISTMAS_WINTER_NIGHT
 }
 
 @Immutable
@@ -78,6 +78,7 @@ private val DEFAULT_THEME_CUSTOMIZATION = ThemeCustomization(
 // Pre-allocated customization singletons per theme (eliminates per-row RoundedCornerShape & object churn!)
 private val THEME_CUSTOMIZATION_CACHE: EnumMap<PlayerThemeOption, ThemeCustomization> = EnumMap<PlayerThemeOption, ThemeCustomization>(PlayerThemeOption::class.java).apply {
     put(PlayerThemeOption.ANGX_DELTARUNE, ThemeCustomization(RoundedCornerShape(4.dp), 2.dp, Color(0xFF29B6F6), FontFamily.Monospace, true, true, TextureType.ANGX_DELTARUNE_FOUNTAIN))
+    put(PlayerThemeOption.CHRISTMAS_NOEL, ThemeCustomization(RoundedCornerShape(18.dp), 1.8.dp, Color(0xFFFFD54F), FontFamily.SansSerif, false, true, TextureType.CHRISTMAS_WINTER_NIGHT))
     put(PlayerThemeOption.KRIX_FOX, ThemeCustomization(RoundedCornerShape(20.dp), 2.dp, Color(0xFFFF6F00), FontFamily.SansSerif, true, true, TextureType.KRIX_FOX_FIRE))
     put(PlayerThemeOption.TITOX_RED_PANDA, ThemeCustomization(RoundedCornerShape(20.dp), 2.dp, Color(0xFFFF6D00), FontFamily.SansSerif, true, true, TextureType.TITOX_RED_PANDA_FOREST))
     put(PlayerThemeOption.KRIX_OTTER_BLUE, ThemeCustomization(RoundedCornerShape(20.dp), 2.dp, Color(0xFF1E84FF), FontFamily.SansSerif, true, true, TextureType.KRIX_OTTER_BLUE_NEON))
@@ -91,6 +92,7 @@ private val THEME_CUSTOMIZATION_CACHE: EnumMap<PlayerThemeOption, ThemeCustomiza
     put(PlayerThemeOption.DEV_MICH, ThemeCustomization(RoundedCornerShape(16.dp), 2.dp, Color(0xFFE040FB), FontFamily.Monospace, true, true, TextureType.MICH_DEV_SYNTH_NEON))
     put(PlayerThemeOption.DEV_KRIS, ThemeCustomization(RoundedCornerShape(16.dp), 2.dp, Color(0xFF00D4FF), FontFamily.Monospace, true, true, TextureType.KRIS_DEV_CYBER_NEON))
     put(PlayerThemeOption.DEV_TITO, ThemeCustomization(RoundedCornerShape(16.dp), 2.dp, Color(0xFFFFA6C9), FontFamily.Monospace, true, true, TextureType.TITO_DEV_STARLIGHT_PINK))
+    put(PlayerThemeOption.DEV_JOEL, ThemeCustomization(RoundedCornerShape(16.dp), 2.dp, Color(0xFFE5395B), FontFamily.Monospace, true, true, TextureType.JOEL_DEV_GARNET_COWS))
 }
 
 fun PlayerThemeOption.getCustomization(): ThemeCustomization {
@@ -148,6 +150,22 @@ fun PlayerThemeOption.getSwitchColors(): SwitchColors {
             uncheckedTrackColor = Color(0xFF230E1C),
             uncheckedBorderColor = Color(0xFFF48FB1).copy(alpha = 0.65f)
         )
+        PlayerThemeOption.DEV_JOEL -> SwitchDefaults.colors(
+            checkedThumbColor = Color(0xFF140508),
+            checkedTrackColor = Color(0xFFE5395B),
+            checkedBorderColor = Color(0xFFFF8FA3),
+            uncheckedThumbColor = Color(0xFFFF9EB0),
+            uncheckedTrackColor = Color(0xFF240A10),
+            uncheckedBorderColor = Color(0xFFB8173D).copy(alpha = 0.68f)
+        )
+        PlayerThemeOption.CHRISTMAS_NOEL -> SwitchDefaults.colors(
+            checkedThumbColor = Color(0xFF071412),
+            checkedTrackColor = Color(0xFFFFD54F),
+            checkedBorderColor = Color(0xFFE53935),
+            uncheckedThumbColor = Color(0xFFFFE0A3),
+            uncheckedTrackColor = Color(0xFF102420),
+            uncheckedBorderColor = Color(0xFF2E7D32).copy(alpha = 0.75f)
+        )
         PlayerThemeOption.GAME_BOY_8BIT -> SwitchDefaults.colors(
             checkedThumbColor = Color(0xFF0F380F),
             checkedTrackColor = Color(0xFF9BBC0F),
@@ -188,9 +206,7 @@ private fun CacheDrawScope.bakeLayerToImageBitmap(
         canvas = canvas,
         size = Size(w.toFloat(), h.toFloat())
     ) {
-        scale(scaleX = scaleFactor, scaleY = scaleFactor, pivot = Offset.Zero) {
-            block()
-        }
+        block()
     }
     return bmp
 }
@@ -1169,6 +1185,385 @@ fun TitoDevStarlightBackgroundOverlay(
 }
 
 /**
+ * Exclusive Dynamic Garnet / Pomegranate Background Overlay with Cute Floating Vaquitas for Joel Dev Theme.
+ * Inspired by Tito Dev's developer aesthetic, rendered in rich pomegranate-garnet tones with animated
+ * little cows (vaquitas) replacing every star in the background!
+ */
+private val JOEL_COW_X_FRACS = floatArrayOf(0.14f, 0.36f, 0.64f, 0.86f, 0.22f, 0.50f, 0.78f)
+private val JOEL_COW_Y_FRACS = floatArrayOf(0.18f, 0.27f, 0.22f, 0.34f, 0.62f, 0.70f, 0.78f)
+private val JOEL_COW_COLORS = arrayOf(
+    Color(0xFFE5395B),
+    Color(0xFFFF8FA3),
+    Color(0xFFD81B48),
+    Color(0xFFFFB3C1),
+    Color(0xFFC21842),
+    Color(0xFFFF8FA3),
+    Color(0xFFE5395B)
+)
+private val JOEL_VINYL_STROKE = Stroke(width = 1.3f)
+private val JOEL_COW_RING_STROKE = Stroke(width = 1.8f)
+
+internal fun DrawScope.drawCuteVaquitaHead(
+    center: Offset,
+    radius: Float,
+    rotationDeg: Float = 0f,
+    alpha: Float = 1f,
+    showHalo: Boolean = false,
+    haloColor: Color = Color(0xFFE5395B)
+) {
+    val safeAlpha = alpha.coerceIn(0f, 1f)
+    if (safeAlpha <= 0.01f || radius <= 0.5f) return
+
+    if (showHalo) {
+        drawCircle(
+            color = haloColor.copy(alpha = safeAlpha * 0.26f),
+            radius = radius * 1.52f,
+            center = center
+        )
+        drawCircle(
+            color = Color(0xFFFF8FA3).copy(alpha = safeAlpha * 0.42f),
+            radius = radius * 1.14f,
+            center = center,
+            style = JOEL_COW_RING_STROKE
+        )
+    }
+
+    rotate(degrees = rotationDeg, pivot = center) {
+        val cx = center.x
+        val cy = center.y
+
+        val hornColor = Color(0xFFF5E1C0).copy(alpha = safeAlpha)
+        val coatColor = Color(0xFFFFF8F2).copy(alpha = safeAlpha)
+        val spotColor = Color(0xFF4A0B1C).copy(alpha = safeAlpha)
+        val earInnerColor = Color(0xFFFF8FA3).copy(alpha = safeAlpha)
+        val snoutColor = Color(0xFFFF9EB0).copy(alpha = safeAlpha)
+        val nostrilColor = Color(0xFF6E1028).copy(alpha = safeAlpha)
+        val eyeColor = Color(0xFF1C060B).copy(alpha = safeAlpha)
+
+        // Tiny curved horns
+        drawOval(
+            color = hornColor,
+            topLeft = Offset(cx - radius * 0.56f, cy - radius * 0.96f),
+            size = Size(radius * 0.30f, radius * 0.48f)
+        )
+        drawOval(
+            color = hornColor,
+            topLeft = Offset(cx + radius * 0.26f, cy - radius * 0.96f),
+            size = Size(radius * 0.30f, radius * 0.48f)
+        )
+
+        // Floppy cow ears (outer cream + rosy inner)
+        drawOval(
+            color = coatColor,
+            topLeft = Offset(cx - radius * 1.16f, cy - radius * 0.44f),
+            size = Size(radius * 0.58f, radius * 0.38f)
+        )
+        drawOval(
+            color = earInnerColor,
+            topLeft = Offset(cx - radius * 1.04f, cy - radius * 0.36f),
+            size = Size(radius * 0.36f, radius * 0.22f)
+        )
+        drawOval(
+            color = coatColor,
+            topLeft = Offset(cx + radius * 0.58f, cy - radius * 0.44f),
+            size = Size(radius * 0.58f, radius * 0.38f)
+        )
+        drawOval(
+            color = earInnerColor,
+            topLeft = Offset(cx + radius * 0.68f, cy - radius * 0.36f),
+            size = Size(radius * 0.36f, radius * 0.22f)
+        )
+
+        // Rounded creamy-white head
+        drawOval(
+            color = coatColor,
+            topLeft = Offset(cx - radius * 0.68f, cy - radius * 0.72f),
+            size = Size(radius * 1.36f, radius * 1.32f)
+        )
+
+        // Cute dark-garnet Holstein spots
+        drawOval(
+            color = spotColor,
+            topLeft = Offset(cx - radius * 0.60f, cy - radius * 0.66f),
+            size = Size(radius * 0.54f, radius * 0.48f)
+        )
+        drawOval(
+            color = spotColor,
+            topLeft = Offset(cx + radius * 0.22f, cy - radius * 0.26f),
+            size = Size(radius * 0.42f, radius * 0.44f)
+        )
+
+        // Eyes (with sparkle dots when large enough)
+        val eyeR = (radius * 0.11f).coerceAtLeast(1.0f)
+        drawCircle(color = eyeColor, radius = eyeR, center = Offset(cx - radius * 0.28f, cy - radius * 0.08f))
+        drawCircle(color = eyeColor, radius = eyeR, center = Offset(cx + radius * 0.28f, cy - radius * 0.08f))
+        if (radius >= 9f) {
+            val glintR = (radius * 0.04f).coerceAtLeast(0.7f)
+            val glintCol = Color.White.copy(alpha = safeAlpha)
+            drawCircle(color = glintCol, radius = glintR, center = Offset(cx - radius * 0.25f, cy - radius * 0.11f))
+            drawCircle(color = glintCol, radius = glintR, center = Offset(cx + radius * 0.31f, cy - radius * 0.11f))
+        }
+
+        // Wide rosy pomegranate snout
+        drawOval(
+            color = snoutColor,
+            topLeft = Offset(cx - radius * 0.58f, cy + radius * 0.08f),
+            size = Size(radius * 1.16f, radius * 0.68f)
+        )
+
+        // Cute nostrils
+        val nostrilW = (radius * 0.16f).coerceAtLeast(1.1f)
+        val nostrilH = (radius * 0.22f).coerceAtLeast(1.4f)
+        drawOval(
+            color = nostrilColor,
+            topLeft = Offset(cx - radius * 0.33f, cy + radius * 0.28f),
+            size = Size(nostrilW, nostrilH)
+        )
+        drawOval(
+            color = nostrilColor,
+            topLeft = Offset(cx + radius * 0.17f, cy + radius * 0.28f),
+            size = Size(nostrilW, nostrilH)
+        )
+    }
+}
+
+@Composable
+fun JoelDevCowBackgroundOverlay(
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "JoelDevGarnetCowsAnim")
+    val pulseAlphaState = infiniteTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "JoelDevPulseAlpha"
+    )
+    val driftPhaseState = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(8400, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "JoelDevDriftPhase"
+    )
+    val cowPhaseState = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "JoelDevCowPhase"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF140508))
+    ) {
+        // Layer 1: Pre-baked 1/4-res garnet & pomegranate radial auras (~0.6 MB, 0 shaders/frame!)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val width = size.width
+                    val height = size.height
+                    val dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1))
+                    val bakedAuras = bakeLayerToImageBitmap(scaleFactor = 0.25f) {
+                        val auraTopLeft = Brush.radialGradient(
+                            colors = listOf(Color(0xFFE5395B).copy(alpha = 0.44f), Color(0xFFB8173D).copy(alpha = 0.20f), Color.Transparent),
+                            center = Offset(width * 0.20f, height * 0.14f),
+                            radius = (width * 0.85f).coerceAtLeast(1f)
+                        )
+                        val auraBottomRight = Brush.radialGradient(
+                            colors = listOf(Color(0xFFC21842).copy(alpha = 0.40f), Color(0xFFFF8FA3).copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(width * 0.82f, height * 0.84f),
+                            radius = (width * 0.88f).coerceAtLeast(1f)
+                        )
+                        val auraRubyCenter = Brush.radialGradient(
+                            colors = listOf(Color(0xFFFF8FA3).copy(alpha = 0.18f), Color(0xFF9B1130).copy(alpha = 0.16f), Color.Transparent),
+                            center = Offset(width * 0.52f, height * 0.42f),
+                            radius = (width * 0.58f).coerceAtLeast(1f)
+                        )
+                        val fullSize = Size(width, height)
+                        drawRect(brush = auraTopLeft, topLeft = Offset.Zero, size = fullSize)
+                        drawRect(brush = auraBottomRight, topLeft = Offset.Zero, size = fullSize)
+                        drawRect(brush = auraRubyCenter, topLeft = Offset.Zero, size = fullSize)
+                    }
+                    onDrawBehind {
+                        if (bakedAuras != null) {
+                            drawImage(
+                                image = bakedAuras,
+                                dstSize = dstSize,
+                                alpha = pulseAlphaState.value,
+                                filterQuality = FilterQuality.Low
+                            )
+                        }
+                    }
+                }
+        )
+
+        // Layer 2: Pre-baked 1/2-res static vinyl grooves, pasture connecting dots, corner brackets with tiny vaquitas & garnet scanlines
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val width = size.width
+                    val height = size.height
+                    val dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1))
+                    val bakedBackdrop = bakeLayerToImageBitmap(scaleFactor = 0.5f) {
+                        val vinylCornerA = Offset(width * 0.96f, height * 0.14f)
+                        val vinylCornerB = Offset(width * 0.04f, height * 0.86f)
+                        val cowNodes = Array(JOEL_COW_X_FRACS.size) { i ->
+                            Offset(width * JOEL_COW_X_FRACS[i], height * JOEL_COW_Y_FRACS[i])
+                        }
+                        val dotCol = Color(0xFFFFB3C1).copy(alpha = 0.15f)
+                        val bracketCol = Color(0xFFE5395B).copy(alpha = 0.42f)
+                        val bracketInset = 18f
+                        val bracketArm = 26f
+                        val sw = 2.2f
+
+                        for (g in 1..6) {
+                            val colA = if (g % 2 == 0) Color(0xFFE5395B) else Color(0xFFFF8FA3)
+                            val colB = if (g % 2 == 0) Color(0xFFB8173D) else Color(0xFFD81B48)
+                            drawCircle(color = colA.copy(alpha = 0.08f), radius = width * (0.14f + g * 0.05f), center = vinylCornerA, style = JOEL_VINYL_STROKE)
+                            drawCircle(color = colB.copy(alpha = 0.075f), radius = width * (0.16f + g * 0.052f), center = vinylCornerB, style = JOEL_VINYL_STROKE)
+                        }
+
+                        // Dotted garnet pasture trails connecting cow medallions
+                        for (i in 0 until cowNodes.lastIndex) {
+                            val a = cowNodes[i]
+                            val b = cowNodes[i + 1]
+                            for (d in 1 until 6) {
+                                val frac = d / 6f
+                                drawCircle(
+                                    color = dotCol,
+                                    radius = 2.4f,
+                                    center = Offset(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
+                                )
+                            }
+                        }
+
+                        drawLine(bracketCol, Offset(bracketInset, bracketInset), Offset(bracketInset + bracketArm, bracketInset), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(bracketInset, bracketInset), Offset(bracketInset, bracketInset + bracketArm), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(width - bracketInset - bracketArm, bracketInset), Offset(width - bracketInset, bracketInset), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(width - bracketInset, bracketInset), Offset(width - bracketInset, bracketInset + bracketArm), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(bracketInset, height - bracketInset), Offset(bracketInset + bracketArm, height - bracketInset), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(bracketInset, height - bracketInset - bracketArm), Offset(bracketInset, height - bracketInset), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(width - bracketInset - bracketArm, height - bracketInset), Offset(width - bracketInset, height - bracketInset), sw, StrokeCap.Round)
+                        drawLine(bracketCol, Offset(width - bracketInset, height - bracketInset - bracketArm), Offset(width - bracketInset, height - bracketInset), sw, StrokeCap.Round)
+
+                        // Tiny cute vaquitas tucked inside the 4 HUD corners (instead of stars!)
+                        drawCuteVaquitaHead(Offset(bracketInset + 10f, bracketInset + 10f), radius = 6.2f, rotationDeg = -10f, alpha = 0.56f)
+                        drawCuteVaquitaHead(Offset(width - bracketInset - 10f, bracketInset + 10f), radius = 6.2f, rotationDeg = 10f, alpha = 0.56f)
+                        drawCuteVaquitaHead(Offset(bracketInset + 10f, height - bracketInset - 10f), radius = 6.2f, rotationDeg = 10f, alpha = 0.56f)
+                        drawCuteVaquitaHead(Offset(width - bracketInset - 10f, height - bracketInset - 10f), radius = 6.2f, rotationDeg = -10f, alpha = 0.56f)
+                    }
+                    onDrawBehind {
+                        if (bakedBackdrop != null) {
+                            drawImage(image = bakedBackdrop, dstSize = dstSize, filterQuality = FilterQuality.Low)
+                        }
+                    }
+                }
+                .retroScanlines(enabled = true, lineColor = Color(0xFFE5395B).copy(alpha = 0.048f), lineSpacingPx = 12f)
+        )
+
+        // Layer 3: Animated vaquita medallions, 3 hero floating vaquitas, & drifting mini-vaquitas (NO stars!)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val width = size.width
+                    val height = size.height
+                    val cowNodes = Array(JOEL_COW_X_FRACS.size) { i ->
+                        Offset(width * JOEL_COW_X_FRACS[i], height * JOEL_COW_Y_FRACS[i])
+                    }
+                    onDrawBehind {
+                        val driftPhase = driftPhaseState.value
+                        val cowPhase = cowPhaseState.value
+
+                        // Glowing garnet medallions holding cute animated mini-vaquitas
+                        for (idx in cowNodes.indices) {
+                            val pos = cowNodes[idx]
+                            val nodeCol = JOEL_COW_COLORS[idx]
+                            val tw = ((sin(cowPhase * 2.0 * PI + idx * 0.85) + 1.0) * 0.5).toFloat()
+                            val r = if (idx % 3 == 0) 18f else 13f
+                            drawCircle(color = nodeCol.copy(alpha = 0.10f + 0.07f * tw), radius = r, center = pos)
+                            drawCircle(color = nodeCol.copy(alpha = 0.24f + 0.16f * tw), radius = r, center = pos, style = JOEL_COW_RING_STROKE)
+                            drawCuteVaquitaHead(
+                                center = pos,
+                                radius = if (idx % 3 == 0) 9.8f else 7.2f,
+                                rotationDeg = (tw - 0.5f) * 14f,
+                                alpha = 0.42f + 0.26f * tw
+                            )
+                        }
+
+                        // 3 Floating Hero Cute Vaquitas with soft garnet halos
+                        val sinDrift = sin(driftPhase * PI).toFloat()
+                        val swayDeg = (driftPhase - 0.5f) * 18f
+                        val heroPulse = ((sin(cowPhase * 2.0 * PI) + 1.0) * 0.5).toFloat()
+
+                        drawCuteVaquitaHead(
+                            center = Offset(width * 0.84f, height * (0.18f + 0.016f * sinDrift)),
+                            radius = 20f + 2.2f * heroPulse,
+                            rotationDeg = 8f + swayDeg,
+                            alpha = 0.50f + 0.18f * heroPulse,
+                            showHalo = true,
+                            haloColor = Color(0xFFE5395B)
+                        )
+                        drawCuteVaquitaHead(
+                            center = Offset(width * 0.15f, height * (0.45f - 0.018f * sinDrift)),
+                            radius = 18f + 1.8f * (1f - heroPulse),
+                            rotationDeg = -10f - swayDeg,
+                            alpha = 0.48f + 0.18f * (1f - heroPulse),
+                            showHalo = true,
+                            haloColor = Color(0xFFFF8FA3)
+                        )
+                        drawCuteVaquitaHead(
+                            center = Offset(width * 0.86f, height * (0.72f + 0.015f * sinDrift)),
+                            radius = 22f + 2.2f * heroPulse,
+                            rotationDeg = 10f + swayDeg * 0.8f,
+                            alpha = 0.52f + 0.18f * heroPulse,
+                            showHalo = true,
+                            haloColor = Color(0xFFB8173D)
+                        )
+
+                        // 14 drifting mini-vaquitas & garnet pomegranate pearls floating gently upward
+                        for (i in 0 until 14) {
+                            val px = width * (((i * 37 + 17) % 92) / 100f + 0.04f)
+                            val py = height * ((((i * 53 + 13) % 90) / 100f + 0.05f - driftPhase * 0.028f + 1f) % 1f)
+                            val tw = ((sin(cowPhase * 2.0 * PI + i * 1.1) + 1.0) * 0.5).toFloat()
+                            if (i % 2 == 0) {
+                                drawCuteVaquitaHead(
+                                    center = Offset(px, py),
+                                    radius = 5.8f + 2.6f * tw,
+                                    rotationDeg = ((i % 3) - 1) * 12f + (tw - 0.5f) * 10f,
+                                    alpha = 0.28f + 0.34f * tw
+                                )
+                            } else {
+                                val pearlCol = when (i % 3) {
+                                    0 -> Color(0xFFE5395B)
+                                    1 -> Color(0xFFFFD6DE)
+                                    else -> Color(0xFFFF8FA3)
+                                }
+                                drawCircle(
+                                    color = pearlCol.copy(alpha = 0.22f + 0.36f * tw),
+                                    radius = 2.1f + (i % 3) * 0.85f,
+                                    center = Offset(px, py)
+                                )
+                            }
+                        }
+                    }
+                }
+        )
+    }
+}
+
+/**
  * Dynamic Pure Neon Blue Electric Aura Overlay for KriX Blue Otter Theme.
  * Hardware-cached offscreen radial layer + 100% static beams/scanlines = < 0.3ms GPU per frame!
  */
@@ -1637,6 +2032,9 @@ fun SpecialThemeBackgroundOverlay(
         TextureType.ANGX_DELTARUNE_FOUNTAIN -> {
             AngXDeltaruneBackgroundOverlay(modifier = modifier)
         }
+        TextureType.CHRISTMAS_WINTER_NIGHT -> {
+            ChristmasWinterNightBackgroundOverlay(modifier = modifier)
+        }
         TextureType.KRIX_FOX_FIRE -> {
             FoxFireBackgroundOverlay(modifier = modifier)
         }
@@ -1654,6 +2052,9 @@ fun SpecialThemeBackgroundOverlay(
         }
         TextureType.TITO_DEV_STARLIGHT_PINK -> {
             TitoDevStarlightBackgroundOverlay(modifier = modifier)
+        }
+        TextureType.JOEL_DEV_GARNET_COWS -> {
+            JoelDevCowBackgroundOverlay(modifier = modifier)
         }
         TextureType.KRIX_OTTER_RIVER -> {
             Box(
@@ -1737,4 +2138,150 @@ fun SpecialThemeBackgroundOverlay(
             }
         }
     }
+}
+
+/**
+ * Special Seasonal Theme Background for [PlayerThemeOption.CHRISTMAS_NOEL] ("Noche Navideña 🎄").
+ * Bakes the static winter pine night gradient, golden North Star aurora, and subtle evergreen treeline
+ * once into a GPU texture, layered with gentle twinkling warm fairy bokeh lights and soft drifting snow.
+ */
+@Composable
+private fun ChristmasWinterNightBackgroundOverlay(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "ChristmasNoelBg")
+    val twinklePhase = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "christmasTwinkle"
+    )
+    val driftPhase = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "christmasDrift"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val staticBg = bakeLayerToImageBitmap(0.5f) {
+                    // Deep evergreen winter night vertical gradient
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF0A221D),
+                                Color(0xFF071412),
+                                Color(0xFF150A0D)
+                            )
+                        )
+                    )
+                    // Warm golden North Star aurora at top
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFFD54F).copy(alpha = 0.20f),
+                                Color(0xFFE53935).copy(alpha = 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.14f),
+                            radius = size.width * 0.78f
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.14f),
+                        radius = size.width * 0.78f
+                    )
+                    // Subtle crimson hearth glow at bottom-right
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFC62828).copy(alpha = 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.85f, size.height * 0.88f),
+                            radius = size.width * 0.65f
+                        ),
+                        center = Offset(size.width * 0.85f, size.height * 0.88f),
+                        radius = size.width * 0.65f
+                    )
+                    // Soft evergreen pine silhouettes along the bottom horizon
+                    val baseY = size.height
+                    val treeColor = Color(0xFF040D0B).copy(alpha = 0.82f)
+                    val treePositions = floatArrayOf(0.08f, 0.22f, 0.37f, 0.64f, 0.79f, 0.93f)
+                    val treeHeights = floatArrayOf(0.11f, 0.14f, 0.09f, 0.10f, 0.15f, 0.12f)
+                    for (i in treePositions.indices) {
+                        val cx = size.width * treePositions[i]
+                        val h = size.height * treeHeights[i]
+                        val halfW = h * 0.42f
+                        val pinePath = Path().apply {
+                            moveTo(cx, baseY - h)
+                            lineTo(cx + halfW, baseY)
+                            lineTo(cx - halfW, baseY)
+                            close()
+                        }
+                        drawPath(pinePath, color = treeColor)
+                    }
+                }
+                val dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
+                val bokehColors = arrayOf(
+                    Color(0xFFFFD54F),
+                    Color(0xFFFF5252),
+                    Color(0xFF69F0AE),
+                    Color(0xFFFFF8E1)
+                )
+
+                onDrawBehind {
+                    if (staticBg != null) {
+                        drawImage(image = staticBg, dstSize = dstSize, filterQuality = FilterQuality.Low)
+                    } else {
+                        drawRect(Color(0xFF071412))
+                    }
+
+                    val t = twinklePhase.value
+                    val d = driftPhase.value
+
+                    // Soft twinkling fairy lights bokeh (10 warm festive orbs)
+                    for (i in 0 until 10) {
+                        val xFrac = ((i * 37 + 11) % 92 + 4) / 100f
+                        val yFrac = ((i * 29 + 7) % 72 + 5) / 100f
+                        val pulse = 0.35f + 0.65f * ((sin(t + i * 1.15f) + 1f) * 0.5f)
+                        val orbColor = bokehColors[i % bokehColors.size]
+                        val cx = size.width * xFrac
+                        val cy = size.height * yFrac
+                        val r = (10f + (i % 4) * 5f) * density
+                        drawCircle(
+                            color = orbColor.copy(alpha = 0.08f * pulse),
+                            radius = r * 2.1f,
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = orbColor.copy(alpha = 0.24f * pulse),
+                            radius = r * 0.45f,
+                            center = Offset(cx, cy)
+                        )
+                    }
+
+                    // Gentle drifting starlight snow dust (14 tiny flakes)
+                    for (i in 0 until 14) {
+                        val baseX = ((i * 53 + 17) % 96 + 2) / 100f
+                        val speed = 0.7f + (i % 3) * 0.25f
+                        val yFrac = ((i * 0.09f + d * speed) % 1f)
+                        val sway = sin(t + i * 0.9f) * 14f * density
+                        val cx = (size.width * baseX + sway).coerceIn(0f, size.width)
+                        val cy = size.height * yFrac
+                        val radius = (1.6f + (i % 3) * 0.8f) * density
+                        drawCircle(
+                            color = Color(0xFFFFFBF0).copy(alpha = 0.38f),
+                            radius = radius,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+            }
+    )
 }

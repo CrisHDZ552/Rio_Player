@@ -434,14 +434,8 @@ object GoogleDriveBackupManager {
      * Shows at most 3 times total per user unless dismissed with "Never remind" or already linked.
      */
     fun shouldShowCloudBackupPromptNow(context: Context): Boolean {
-        init(context)
-        val availability = HeaderWeatherManager.recomputeNetworkAvailability(context)
-        return shouldShowCloudBackupReminderPrompt(
-            isGoogleLinked = _accountState.value.isLinked,
-            neverRemind = isCloudPromptNeverRemind(context),
-            shownCount = getCloudPromptShownCount(context),
-            isOnlineAndAllowed = availability.isOnlineAndAllowed
-        )
+        // Disabled popup nagging: saves and restores happen silently in background
+        return false
     }
 
     /**
@@ -582,21 +576,36 @@ object GoogleDriveBackupManager {
             val existingRemote = findFileInAppData(token, BACKUP_JSON_FILE_NAME)
             val remoteEpoch = parseIso8601ToEpochMs(existingRemote?.modifiedTime)
             if (existingRemote != null && isRemoteBackupSignificantlyNewer(remoteEpoch, currentState.lastBackupEpochMs)) {
-                saveAccountState(
-                    appCtx,
-                    currentState.copy(
-                        hasRemoteBackup = true,
-                        remoteBackupModifiedAt = existingRemote.modifiedTime,
-                        remoteBackupSizeBytes = existingRemote.sizeBytes
+                // Silently auto-restore newer remote backup in background without intrusive popups
+                runCatching {
+                    val rawBytes = downloadAppDataFile(token, existingRemote.id)
+                    val rawJson = String(rawBytes, Charsets.UTF_8)
+                    val root = JSONObject(rawJson)
+                    val profileObj = root.optJSONObject("profile")
+                    val hasCloudAvatar = profileObj?.optBoolean("hasCustomAvatarFile", false) == true
+                    val avatarExt = sanitizeAvatarExtension(profileObj?.optString("avatarFileExt", "webp"))
+                    var restoredAvatarPath: String? = null
+                    if (hasCloudAvatar) {
+                        val remoteAvatarMeta = runCatching { findFileInAppData(token, BACKUP_AVATAR_FILE_NAME) }.getOrNull()
+                        if (remoteAvatarMeta != null) {
+                            val avatarBytes = runCatching { downloadAppDataFile(token, remoteAvatarMeta.id) }.getOrNull()
+                            if (avatarBytes != null && avatarBytes.isNotEmpty() && avatarBytes.size <= MAX_AVATAR_UPLOAD_BYTES) {
+                                restoredAvatarPath = saveRestoredAvatarBytes(appCtx, avatarBytes, avatarExt)
+                            }
+                        }
+                    }
+                    applyBackupJsonToLocalStores(appCtx, root, restoredAvatarPath)
+                    HeaderWeatherManager.reloadFromDisk(appCtx)
+                    saveAccountState(
+                        appCtx,
+                        currentState.copy(
+                            hasRemoteBackup = true,
+                            remoteBackupModifiedAt = existingRemote.modifiedTime,
+                            remoteBackupSizeBytes = existingRemote.sizeBytes.takeIf { it > 0L } ?: rawBytes.size.toLong(),
+                            lastBackupEpochMs = remoteEpoch
+                        )
                     )
-                )
-                _pendingSyncDecisionPrompt.value = CloudSyncDecisionPrompt(
-                    isRemoteNewer = true,
-                    hasRemoteBackup = true,
-                    remoteModifiedEpochMs = remoteEpoch,
-                    remoteSizeBytes = existingRemote.sizeBytes,
-                    localLastBackupEpochMs = currentState.lastBackupEpochMs
-                )
+                }
                 return
             }
         }
@@ -1333,6 +1342,7 @@ object GoogleDriveBackupManager {
                 put("krisDevVinylStyle", stateStore.getKrisDevVinylStyle())
                 put("michDevVinylStyle", stateStore.getMichDevVinylStyle())
                 put("titoDevVinylStyle", stateStore.getTitoDevVinylStyle())
+                put("joelDevVinylStyle", stateStore.getJoelDevVinylStyle())
             })
 
             // 3. Playlists & Favorites
@@ -1411,6 +1421,49 @@ object GoogleDriveBackupManager {
 
             // 8. Language
             put("languageCode", AppLanguageManager.getSavedLanguage(context).code)
+
+            // 9. Achievements, Action Progress Flags & Shop Unlocks
+            val achievementsState = RioAchievementsManager.ensureLoaded(context)
+            val adThemeNames = com.example.rio_player.ui.model.PlayerThemeOption.entries
+                .filter { it.requiresAds }
+                .map { it.name }
+            val themeAdProgressMap = stateStore.getThemeAdProgressMap(adThemeNames)
+            put("achievements", JSONObject().apply {
+                put("claimedIds", JSONArray(achievementsState.claimedIds.toList()))
+                put("equippedBadgeId", achievementsState.equippedBadgeId ?: "")
+                put("notifiedIds", JSONArray(achievementsState.notifiedIds.toList()))
+                put("actionFlags", JSONObject().apply {
+                    put("hasIncreasedPlaybackSpeed", stateStore.hasIncreasedPlaybackSpeed())
+                    put("hasDecreasedPlaybackSpeed", stateStore.hasDecreasedPlaybackSpeed())
+                    put("hasSharedSong", stateStore.hasSharedSong())
+                    put("hasPlayedTopSongOnDec31", stateStore.hasPlayedTopSongOnDec31())
+                    put("hasReportedBug", stateStore.hasReportedBug())
+                    put("hasFoundPirateToken", stateStore.hasFoundPirateToken())
+                    put("hasOpenedWrapped", stateStore.hasOpenedWrapped())
+                    put("hasPausedAtTwelve", stateStore.hasPausedAtTwelve())
+                    put("hasListenedFinalHours", stateStore.hasListenedFinalHours())
+                    put("hasWatchedAd", stateStore.hasWatchedAd())
+                    put("hasUnlockedMysteryMode", stateStore.hasUnlockedMysteryMode())
+                    put("hasUsedMysteryInPlaylistOrFolder", stateStore.hasUsedMysteryInPlaylistOrFolder())
+                    put("hasChangedUsername", stateStore.hasChangedUsername())
+                    put("hasListenedMexicoIndependence", stateStore.hasListenedMexicoIndependence())
+                    put("hasShakenToChangeSong", stateStore.hasShakenToChangeSong())
+                    put("hasSearchedOnlyF", stateStore.hasSearchedOnlyF())
+                    put("hasCheckedUpdateUpToDate", stateStore.hasCheckedUpdateUpToDate())
+                })
+                put("rewardsAndShop", JSONObject().apply {
+                    put("claimedLevel3FpsReward", stateStore.hasClaimedLevel3FpsReward())
+                    put("cobaltVinylEquipped", stateStore.isCobaltVinylEquipped())
+                    put("customPinnedAppIconId", stateStore.getCustomPinnedAppIconId() ?: "")
+                    put("unlockedAdThemes", JSONArray(stateStore.getUnlockedAdThemes().toList()))
+                    put("unlockedAdIcons", JSONArray(stateStore.getUnlockedAdIcons().toList()))
+                    put("themeAdProgress", JSONObject().apply {
+                        themeAdProgressMap.forEach { (themeName, count) ->
+                            put(themeName, count)
+                        }
+                    })
+                })
+            })
         }
 
         return root.toString() to avatarFile
@@ -1479,6 +1532,7 @@ object GoogleDriveBackupManager {
             ps.optString("krisDevVinylStyle", "").takeIf { it.isNotBlank() }?.let { stateStore.saveKrisDevVinylStyle(it) }
             ps.optString("michDevVinylStyle", "").takeIf { it.isNotBlank() }?.let { stateStore.saveMichDevVinylStyle(it) }
             ps.optString("titoDevVinylStyle", "").takeIf { it.isNotBlank() }?.let { stateStore.saveTitoDevVinylStyle(it) }
+            ps.optString("joelDevVinylStyle", "").takeIf { it.isNotBlank() }?.let { stateStore.saveJoelDevVinylStyle(it) }
         }
 
         // 3. Playlists & Favorites
@@ -1594,6 +1648,89 @@ object GoogleDriveBackupManager {
         // 8. Language
         root.optString("languageCode", "").takeIf { it.isNotBlank() }?.let { code ->
             AppLanguageManager.saveLanguage(context, AppLanguageOption.fromCode(code))
+        }
+
+        // 9. Achievements & Rio Points
+        root.optJSONObject("achievements")?.let { achObj ->
+            val claimedList = mutableSetOf<String>()
+            achObj.optJSONArray("claimedIds")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).takeIf { it.isNotBlank() }?.let { claimedList.add(it) }
+                }
+            }
+            val notifiedList = mutableSetOf<String>()
+            achObj.optJSONArray("notifiedIds")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).takeIf { it.isNotBlank() }?.let { notifiedList.add(it) }
+                }
+            }
+            val equippedBadge = achObj.optString("equippedBadgeId", "").takeIf { it.isNotBlank() }
+
+            RioAchievementsManager.restoreFromBackup(
+                context = context,
+                claimedIds = claimedList,
+                equippedBadgeId = equippedBadge,
+                notifiedIds = notifiedList
+            )
+
+            // Restore all achievement action/progress flags
+            val restoreStore = PlaybackStateStore(context)
+            achObj.optJSONObject("actionFlags")?.let { flags ->
+                if (flags.optBoolean("hasIncreasedPlaybackSpeed", false)) restoreStore.markPlaybackSpeedIncreased()
+                if (flags.optBoolean("hasDecreasedPlaybackSpeed", false)) restoreStore.markPlaybackSpeedDecreased()
+                if (flags.optBoolean("hasSharedSong", false)) restoreStore.markSongShared()
+                if (flags.optBoolean("hasPlayedTopSongOnDec31", false)) restoreStore.markPlayedTopSongOnDec31()
+                if (flags.optBoolean("hasReportedBug", false)) restoreStore.markBugReported()
+                if (flags.optBoolean("hasFoundPirateToken", false)) restoreStore.markPirateTokenFound()
+                if (flags.optBoolean("hasOpenedWrapped", false)) restoreStore.markWrappedOpened()
+                if (flags.optBoolean("hasPausedAtTwelve", false)) restoreStore.markPausedAtTwelve()
+                if (flags.optBoolean("hasListenedFinalHours", false)) restoreStore.markFinalHoursListened()
+                if (flags.optBoolean("hasWatchedAd", false)) restoreStore.markAdWatched()
+                if (flags.optBoolean("hasUnlockedMysteryMode", false)) restoreStore.markMysteryModeUnlocked()
+                if (flags.optBoolean("hasUsedMysteryInPlaylistOrFolder", false)) restoreStore.markUsedMysteryInPlaylistOrFolder()
+                if (flags.optBoolean("hasChangedUsername", false)) restoreStore.markUsernameChanged()
+                if (flags.optBoolean("hasListenedMexicoIndependence", false)) restoreStore.markListenedMexicoIndependence()
+                if (flags.optBoolean("hasShakenToChangeSong", false)) restoreStore.markShakenToChangeSong()
+                if (flags.optBoolean("hasSearchedOnlyF", false)) restoreStore.markSearchedOnlyF()
+                if (flags.optBoolean("hasCheckedUpdateUpToDate", false)) restoreStore.markCheckedUpdateUpToDate()
+            }
+
+            // Restore Level 3 FPS reward, Cobalt vinyl state, pinned icon, and AdMob shop progress
+            achObj.optJSONObject("rewardsAndShop")?.let { rewards ->
+                if (rewards.optBoolean("claimedLevel3FpsReward", false)) {
+                    restoreStore.markLevel3FpsRewardClaimed()
+                }
+                restoreStore.setCobaltVinylEquipped(rewards.optBoolean("cobaltVinylEquipped", false))
+                val pinnedId = rewards.optString("customPinnedAppIconId", "").takeIf { it.isNotBlank() }
+                if (pinnedId != null) {
+                    restoreStore.saveCustomPinnedAppIconId(pinnedId)
+                }
+                val unlockedAdThemes = mutableSetOf<String>()
+                rewards.optJSONArray("unlockedAdThemes")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).takeIf { it.isNotBlank() }?.let { unlockedAdThemes.add(it) }
+                    }
+                }
+                val unlockedAdIcons = mutableSetOf<String>()
+                rewards.optJSONArray("unlockedAdIcons")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).takeIf { it.isNotBlank() }?.let { unlockedAdIcons.add(it) }
+                    }
+                }
+                val themeAdProgress = mutableMapOf<String, Int>()
+                rewards.optJSONObject("themeAdProgress")?.let { progObj ->
+                    val keys = progObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        themeAdProgress[key] = progObj.optInt(key, 0)
+                    }
+                }
+                restoreStore.restoreAdUnlocksAndProgress(
+                    unlockedThemes = unlockedAdThemes,
+                    themeProgress = themeAdProgress,
+                    unlockedIcons = unlockedAdIcons
+                )
+            }
         }
     }
 

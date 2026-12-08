@@ -116,7 +116,7 @@ fun SeasonsScreen(
         }
     }
 
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxSize()
             .then(
@@ -125,53 +125,57 @@ fun SeasonsScreen(
                 } else {
                     Modifier
                 }
-            )
+            ),
+        color = currentTheme.surfaceColor.copy(alpha = 1f)
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            LocalScreenAnimationsActive provides !showChristmasWelcomePreview
-        ) {
-        SpecialThemeBackgroundOverlay(theme = currentTheme)
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "🎄", fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Temporadas del Año",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = customization.fontFamily
-                                ),
-                                color = currentTheme.textColorPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Volver",
-                                tint = currentTheme.textColorPrimary
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
-            }
-        ) { paddingValues ->
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                color = Color.Transparent
+        Box(modifier = Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalScreenAnimationsActive provides !showChristmasWelcomePreview
             ) {
+                SpecialThemeBackgroundOverlay(theme = currentTheme)
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = currentTheme.surfaceColor.copy(alpha = 0.92f),
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text = "🎄", fontSize = 24.sp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Temporadas del Año",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = onBackClick) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Volver",
+                                        tint = currentTheme.textColorPrimary
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = currentTheme.cardContainerColor.copy(alpha = 0.96f)
+                            )
+                        )
+                    }
+                ) { paddingValues ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
+                        color = Color.Transparent
+                    ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
@@ -569,6 +573,7 @@ fun SeasonsScreen(
                     }
                 }
             }
+        }
         }
         }
 

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.rio_player.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -129,9 +130,9 @@ object AppUpdateManager {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            pInfo.versionName ?: "0.1.0_Alpha"
+            pInfo.versionName ?: BuildConfig.VERSION_NAME
         } catch (_: Exception) {
-            "0.1.0_Alpha"
+            BuildConfig.VERSION_NAME
         }
     }
 

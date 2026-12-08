@@ -21,8 +21,12 @@ data class Playlist(
     val songCount: Int,
     val gradientColors: List<Color>,
     val songIds: List<String> = emptyList(),
-    val coverImagePath: String? = null
-)
+    val coverImagePath: String? = null,
+    val onlineSongCount: Int = 0,
+    val isSmart: Boolean = false
+) {
+    val hasOnlineSongs: Boolean get() = onlineSongCount > 0
+}
 
 val sampleFolders = listOf(
     MusicFolder("f1", "Música", "/storage/emulated/0/Music", 24, 185.4, Color(0xFF8E2DE2)),
@@ -50,9 +54,10 @@ enum class SongSortMode(
     RANDOM_SHUFFLE("Orden al Azar 🎲", "🎲", "🎲 Orden al Azar (Aleatorio) Activado"),
     MYSTERY("Orden Misterioso ❓", "❓", "❓ Orden Misterioso (Canciones Sorpresa) Activado");
 
-    fun next(): SongSortMode {
-        val entries = entries
-        return entries[(ordinal + 1) % entries.size]
+    fun next(includeMystery: Boolean = true): SongSortMode {
+        val available = if (includeMystery) entries else entries.filter { it != MYSTERY }
+        val idx = available.indexOf(this)
+        return if (idx < 0) ALPHABETICAL else available[(idx + 1) % available.size]
     }
 }
 
@@ -64,8 +69,9 @@ enum class ShuffleMode(
     SHUFFLE("Modo Aleatorio", "Aleatorio"),
     MYSTERY("Modo Misterio", "Misterio");
 
-    fun next(): ShuffleMode {
-        val entries = entries
-        return entries[(ordinal + 1) % entries.size]
+    fun next(includeMystery: Boolean = true): ShuffleMode {
+        val available = if (includeMystery) entries else entries.filter { it != MYSTERY }
+        val idx = available.indexOf(this)
+        return if (idx < 0) OFF else available[(idx + 1) % available.size]
     }
 }

@@ -1274,6 +1274,7 @@ private fun resolveUpdateLogoRes(theme: PlayerThemeOption): Int {
         theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
         theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
         theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+        theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
         theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
         theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
         theme == PlayerThemeOption.MICHX_MONOCHROME -> R.drawable.logo_mich_player_bw

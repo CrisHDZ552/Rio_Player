@@ -10,6 +10,7 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 media3 = "1.5.1"
 playServicesAuth = "21.5.0"
+playServicesAds = "23.6.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +31,7 @@ materialIconsExtended = { group = "androidx.compose.material", name = "material-
 media3Exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 media3Session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 playServicesAuth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+playServicesAds = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

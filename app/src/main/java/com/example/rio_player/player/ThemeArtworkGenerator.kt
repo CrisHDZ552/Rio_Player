@@ -12,9 +12,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.example.rio_player.R
 import com.example.rio_player.data.PlaybackStateStore
 import com.example.rio_player.ui.model.PlayerThemeOption
@@ -27,21 +29,55 @@ import kotlin.math.sqrt
 
 object ThemeArtworkGenerator {
 
+    internal const val NOTIFICATION_ARTWORK_SIZE_PX = 256
+    private const val VIRTUAL_CANVAS_SIZE = 512
+    private const val SMALL_ICON_SIZE_PX = 72
+
     private val artworkBytesCache = LruCache<String, ByteArray>(6)
     private val artworkBitmapCache = LruCache<String, Bitmap>(6)
+    private val smallIconCompatCache = LruCache<String, IconCompat>(6)
 
     fun clearMemoryCaches() {
         artworkBytesCache.evictAll()
         artworkBitmapCache.evictAll()
+        smallIconCompatCache.evictAll()
     }
 
-    fun resolveSmallNotificationIcon(theme: PlayerThemeOption): Int {
+    /**
+     * Returns a compact 72×72 IconCompat for raster nodpi small notification icons (~20 KB instead of
+     * ~746 KB for raw 432×432 PNGs) so Xiaomi HyperOS / Android SystemUI status-bar icon uploads stay featherweight.
+     */
+    fun resolveSmallNotificationIconCompat(context: Context, theme: PlayerThemeOption): IconCompat? {
+        val pinned = AppThemeIconManager.ensurePinnedIconLoaded(context)
+        val cacheKey = "${theme.name}_${pinned?.name ?: "auto"}"
+        smallIconCompatCache.get(cacheKey)?.let { return it }
+        return try {
+            val resId = resolveSmallNotificationIcon(context, theme)
+            val drawable = ContextCompat.getDrawable(context, resId) ?: return null
+            // Keep crisp vector drawables as native resource icons; only downsample oversized raster PNGs
+            if (drawable !is BitmapDrawable) return null
+            val bmp = Bitmap.createBitmap(SMALL_ICON_SIZE_PX, SMALL_ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, SMALL_ICON_SIZE_PX, SMALL_ICON_SIZE_PX)
+            drawable.draw(canvas)
+            IconCompat.createWithBitmap(bmp).also { smallIconCompatCache.put(cacheKey, it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun resolveSmallNotificationIcon(context: Context, theme: PlayerThemeOption): Int {
+        val pinned = AppThemeIconManager.ensurePinnedIconLoaded(context)
+        if (pinned != null) {
+            return pinned.iconDrawableRes
+        }
         return when {
             theme == PlayerThemeOption.KRIX_OTTER_BLUE || theme == PlayerThemeOption.DEV_KRIS -> R.drawable.ic_launcher_otter_blue_art
             theme == PlayerThemeOption.KRIX_RIOLU -> R.drawable.ic_launcher_riolu_art
             theme == PlayerThemeOption.KRIX_OTTER -> R.drawable.ic_launcher_otter_art
             theme == PlayerThemeOption.KRIX_FOX -> R.drawable.ic_launcher_fox_art
             theme == PlayerThemeOption.DEV_TITO -> R.drawable.ic_launcher_titox_pink_art
+            theme == PlayerThemeOption.DEV_JOEL -> R.drawable.ic_launcher_joel_art
             theme == PlayerThemeOption.TITOX_RED_PANDA || theme.themeCategory == "TITOX" -> R.drawable.ic_launcher_titox_art
             theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.ic_launcher_angx_fg
             theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.ic_launcher_michx_purple_art
@@ -51,13 +87,18 @@ object ThemeArtworkGenerator {
         }
     }
 
-    private fun resolveArtworkForegroundRes(theme: PlayerThemeOption): Int {
+    private fun resolveArtworkForegroundRes(context: Context, theme: PlayerThemeOption): Int {
+        val pinned = AppThemeIconManager.ensurePinnedIconLoaded(context)
+        if (pinned != null) {
+            return pinned.iconDrawableRes
+        }
         return when {
             theme == PlayerThemeOption.KRIX_OTTER_BLUE || theme == PlayerThemeOption.DEV_KRIS -> R.drawable.ic_launcher_otter_blue_art
             theme == PlayerThemeOption.KRIX_RIOLU -> R.drawable.ic_launcher_riolu_art
             theme == PlayerThemeOption.KRIX_OTTER -> R.drawable.ic_launcher_otter_art
             theme == PlayerThemeOption.KRIX_FOX -> R.drawable.ic_launcher_fox_art
             theme == PlayerThemeOption.DEV_TITO -> R.drawable.ic_launcher_titox_pink_art
+            theme == PlayerThemeOption.DEV_JOEL -> R.drawable.ic_launcher_joel_art
             theme == PlayerThemeOption.TITOX_RED_PANDA || theme.themeCategory == "TITOX" -> R.drawable.ic_launcher_titox_art
             theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
             theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.ic_launcher_michx_purple_art
@@ -72,9 +113,21 @@ object ThemeArtworkGenerator {
             PlayerThemeOption.DEV_MICH -> PlaybackStateStore(context).getMichDevVinylStyle()
             PlayerThemeOption.DEV_KRIS -> PlaybackStateStore(context).getKrisDevVinylStyle()
             PlayerThemeOption.DEV_TITO -> PlaybackStateStore(context).getTitoDevVinylStyle()
+            PlayerThemeOption.DEV_JOEL -> PlaybackStateStore(context).getJoelDevVinylStyle()
             else -> ""
         }
         return artworkBytesCache.get("${theme.name}_$vinylStyleName")
+    }
+
+    fun getCachedThemedArtworkBitmap(context: Context, theme: PlayerThemeOption): Bitmap? {
+        val vinylStyleName = when (theme) {
+            PlayerThemeOption.DEV_MICH -> PlaybackStateStore(context).getMichDevVinylStyle()
+            PlayerThemeOption.DEV_KRIS -> PlaybackStateStore(context).getKrisDevVinylStyle()
+            PlayerThemeOption.DEV_TITO -> PlaybackStateStore(context).getTitoDevVinylStyle()
+            PlayerThemeOption.DEV_JOEL -> PlaybackStateStore(context).getJoelDevVinylStyle()
+            else -> ""
+        }
+        return artworkBitmapCache.get("${theme.name}_$vinylStyleName")?.takeUnless { it.isRecycled }
     }
 
     fun generateThemedArtworkBytes(context: Context, song: Song, theme: PlayerThemeOption): ByteArray? {
@@ -82,6 +135,7 @@ object ThemeArtworkGenerator {
             PlayerThemeOption.DEV_MICH -> PlaybackStateStore(context).getMichDevVinylStyle()
             PlayerThemeOption.DEV_KRIS -> PlaybackStateStore(context).getKrisDevVinylStyle()
             PlayerThemeOption.DEV_TITO -> PlaybackStateStore(context).getTitoDevVinylStyle()
+            PlayerThemeOption.DEV_JOEL -> PlaybackStateStore(context).getJoelDevVinylStyle()
             else -> ""
         }
         // Artwork depends solely on active theme & vinyl style — cache per (theme, vinyl) for 0ms instant hits across all tracks!
@@ -89,20 +143,24 @@ object ThemeArtworkGenerator {
         artworkBytesCache.get(cacheKey)?.let { return it }
 
         try {
-            val size = 512
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            // Render at 256×256 RGB_565 (128 KB raw vs 1,048 KB for 512×512 ARGB_8888 — 8x lighter across Binder IPC!)
+            val outSize = NOTIFICATION_ARTWORK_SIZE_PX
+            val bitmap = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.RGB_565)
             val canvas = Canvas(bitmap)
+            val scaleFactor = outSize.toFloat() / VIRTUAL_CANVAS_SIZE.toFloat()
+            canvas.scale(scaleFactor, scaleFactor)
 
             when (theme) {
-                PlayerThemeOption.DEV_MICH -> drawMichDevVinylNotificationArtwork(context, canvas, size, vinylStyleName)
-                PlayerThemeOption.DEV_KRIS -> drawKrisDevVinylNotificationArtwork(context, canvas, size, vinylStyleName)
-                PlayerThemeOption.DEV_TITO -> drawTitoDevVinylNotificationArtwork(context, canvas, size, vinylStyleName)
-                else -> drawStandardThemeNotificationArtwork(context, canvas, size, theme)
+                PlayerThemeOption.DEV_MICH -> drawMichDevVinylNotificationArtwork(context, canvas, VIRTUAL_CANVAS_SIZE, vinylStyleName)
+                PlayerThemeOption.DEV_KRIS -> drawKrisDevVinylNotificationArtwork(context, canvas, VIRTUAL_CANVAS_SIZE, vinylStyleName)
+                PlayerThemeOption.DEV_TITO -> drawTitoDevVinylNotificationArtwork(context, canvas, VIRTUAL_CANVAS_SIZE, vinylStyleName)
+                PlayerThemeOption.DEV_JOEL -> drawJoelDevVinylNotificationArtwork(context, canvas, VIRTUAL_CANVAS_SIZE, vinylStyleName)
+                else -> drawStandardThemeNotificationArtwork(context, canvas, VIRTUAL_CANVAS_SIZE, theme)
             }
 
-            val baos = ByteArrayOutputStream(32 * 1024)
-            // Opaque square artwork: JPEG 88 is ~8x faster to compress & ~5x smaller across Binder IPC than PNG 95
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+            val baos = ByteArrayOutputStream(16 * 1024)
+            // Compact 256×256 JPEG 82 (~10–18 KB) prevents MediaSession / HyperOS SystemUI Binder congestion
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, baos)
             val result = baos.toByteArray()
 
             artworkBytesCache.put(cacheKey, result)
@@ -118,15 +176,19 @@ object ThemeArtworkGenerator {
             PlayerThemeOption.DEV_MICH -> PlaybackStateStore(context).getMichDevVinylStyle()
             PlayerThemeOption.DEV_KRIS -> PlaybackStateStore(context).getKrisDevVinylStyle()
             PlayerThemeOption.DEV_TITO -> PlaybackStateStore(context).getTitoDevVinylStyle()
+            PlayerThemeOption.DEV_JOEL -> PlaybackStateStore(context).getJoelDevVinylStyle()
             else -> ""
         }
         val cacheKey = "${theme.name}_$vinylStyleName"
-        artworkBitmapCache.get(cacheKey)?.let { return it }
+        artworkBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { return it }
 
         try {
             val bytes = generateThemedArtworkBytes(context, song, theme) ?: return null
-            artworkBitmapCache.get(cacheKey)?.let { return it }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            artworkBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { return it }
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             if (bitmap != null) {
                 artworkBitmapCache.put(cacheKey, bitmap)
             }
@@ -183,7 +245,7 @@ object ThemeArtworkGenerator {
             paint.shader = null
         }
 
-        val iconRes = resolveArtworkForegroundRes(theme)
+        val iconRes = resolveArtworkForegroundRes(context, theme)
         val drawable = ContextCompat.getDrawable(context, iconRes)
         if (drawable != null) {
             val inset = if (theme == PlayerThemeOption.ANGX_DELTARUNE) 40 else 16
@@ -1170,6 +1232,121 @@ object ThemeArtworkGenerator {
             canvas.drawCircle(sx, sy, 6f, starPaint)
             canvas.drawLine(sx - 13f, sy, sx + 13f, sy, starPaint.apply { strokeWidth = 2.6f })
             canvas.drawLine(sx, sy - 13f, sx, sy + 13f, starPaint)
+        }
+    }
+
+    private fun drawJoelDevVinylNotificationArtwork(
+        context: Context,
+        canvas: Canvas,
+        size: Int,
+        vinylStyleName: String
+    ) {
+        val cx = size / 2f
+        val cy = size / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // 1. Deep garnet / pomegranate backdrop
+        paint.shader = LinearGradient(
+            0f, 0f, size.toFloat(), size.toFloat(),
+            intArrayOf(
+                Color.parseColor("#140508"),
+                Color.parseColor("#330A15"),
+                Color.parseColor("#1A060B")
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+        paint.shader = null
+
+        val accentHex = when (vinylStyleName) {
+            "POMEGRANATE_GOLD" -> "#FFD180"
+            "MILK_AND_SPOTS" -> "#FFF3E8"
+            "ROSE_GARNET_AURORA" -> "#FF8FA3"
+            else -> "#E5395B"
+        }
+        val accentColor = Color.parseColor(accentHex)
+
+        // 2. Luminous garnet halo behind disc
+        paint.shader = RadialGradient(
+            cx, cy, size * 0.48f,
+            intArrayOf(
+                (accentColor and 0x00FFFFFF) or 0x6E000000,
+                Color.parseColor("#30B8173D"),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, size * 0.48f, paint)
+        paint.shader = null
+
+        // 3. Garnet vinyl disc body
+        val discR = size * 0.41f
+        val discColors = when (vinylStyleName) {
+            "RUBY_CRYSTAL" -> intArrayOf(Color.parseColor("#FF8FA3"), Color.parseColor("#E5395B"), Color.parseColor("#5C0A1E"))
+            "MILK_AND_SPOTS" -> intArrayOf(Color.parseColor("#FFF8F2"), Color.parseColor("#FF9EB0"), Color.parseColor("#5E0D22"), Color.parseColor("#FFF8F2"))
+            "WINE_VELVET" -> intArrayOf(Color.parseColor("#6B0F28"), Color.parseColor("#3B0816"), Color.parseColor("#1A050A"))
+            "POMEGRANATE_GOLD" -> intArrayOf(Color.parseColor("#FFE0B2"), Color.parseColor("#D81B48"), Color.parseColor("#FFD180"), Color.parseColor("#FFE0B2"))
+            "ROSE_GARNET_AURORA" -> intArrayOf(Color.parseColor("#FF8FA3"), Color.parseColor("#E5395B"), Color.parseColor("#FFD180"), Color.parseColor("#FF8FA3"))
+            else -> intArrayOf(Color.parseColor("#4D0C1E"), Color.parseColor("#280610"), Color.parseColor("#140508"))
+        }
+        paint.shader = if (vinylStyleName == "GARNET_PASTURE" || vinylStyleName == "PIXEL_8BIT_COW" || vinylStyleName == "RUBY_CRYSTAL" || vinylStyleName == "WINE_VELVET") {
+            RadialGradient(cx, cy, discR, discColors, null, Shader.TileMode.CLAMP)
+        } else {
+            SweepGradient(cx, cy, discColors, null)
+        }
+        canvas.drawCircle(cx, cy, discR, paint)
+        paint.shader = null
+
+        // Concentric grooves
+        val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.parseColor("#38FF8FA3")
+        }
+        for (g in 1..9) {
+            canvas.drawCircle(cx, cy, discR * (0.42f + g * 0.055f), groovePaint)
+        }
+
+        // Luminous garnet outer rim
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+            color = accentColor
+        }
+        canvas.drawCircle(cx, cy, discR, rimPaint)
+
+        // 4. Center circular Garnet Cow artwork
+        val labelR = discR * 0.48f
+        val bgCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#140508") }
+        canvas.drawCircle(cx, cy, labelR, bgCirclePaint)
+
+        val fgDrawable = ContextCompat.getDrawable(context, R.drawable.ic_launcher_joel_art)
+        if (fgDrawable != null) {
+            val pad = (labelR * 0.88f).toInt()
+            fgDrawable.setBounds((cx - pad).toInt(), (cy - pad).toInt(), (cx + pad).toInt(), (cy + pad).toInt())
+            fgDrawable.draw(canvas)
+        }
+
+        val labelRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            color = Color.parseColor("#FF8FA3")
+        }
+        canvas.drawCircle(cx, cy, labelR, labelRimPaint)
+
+        // 4 subtle pomegranate corner pearls
+        val pearlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CCFF8FA3") }
+        val corners = arrayOf(
+            Pair(size * 0.13f, size * 0.14f),
+            Pair(size * 0.87f, size * 0.14f),
+            Pair(size * 0.13f, size * 0.86f),
+            Pair(size * 0.87f, size * 0.86f)
+        )
+        for ((sx, sy) in corners) {
+            canvas.drawCircle(sx, sy, 7f, pearlPaint)
+            canvas.drawCircle(sx, sy, 3.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFF8F2") })
         }
     }
 }

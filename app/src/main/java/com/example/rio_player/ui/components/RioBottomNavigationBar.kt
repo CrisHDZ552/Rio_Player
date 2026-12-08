@@ -1,11 +1,18 @@
 package com.example.rio_player.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,9 +63,14 @@ fun RioBottomNavigationBar(
     selectedTab: HomeTab,
     onTabSelected: (HomeTab) -> Unit,
     theme: PlayerThemeOption,
+    isLocked: Boolean = false,
+    onLockedTabTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val customization = theme.getCustomization()
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val lockShakeOffset = remember { Animatable(0f) }
     val tabs = HomeTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
 
@@ -104,6 +116,9 @@ fun RioBottomNavigationBar(
             theme == PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                 listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFF48FB1), Color(0xFFC25E8A))
             )
+            theme == PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D), Color(0xFF7A0C26))
+            )
             else -> Brush.horizontalGradient(
                 listOf(
                     theme.primaryColor.copy(alpha = 0.62f),
@@ -136,6 +151,9 @@ fun RioBottomNavigationBar(
             )
             PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                 listOf(Color.Transparent, Color(0xFFF48FB1), Color(0xFFFFA6C9), Color(0xFFFFF0F6), Color(0xFFFFA6C9), Color(0xFFF48FB1), Color.Transparent)
+            )
+            PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                listOf(Color.Transparent, Color(0xFFB8173D), Color(0xFFE5395B), Color(0xFFFFD6DE), Color(0xFFE5395B), Color(0xFFB8173D), Color.Transparent)
             )
             PlayerThemeOption.MICHX_MONOCHROME -> Brush.horizontalGradient(
                 listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent)
@@ -199,6 +217,9 @@ fun RioBottomNavigationBar(
             theme == PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                 listOf(Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFF48FB1))
             )
+            theme == PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                listOf(Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFB8173D))
+            )
             else -> Brush.horizontalGradient(listOf(theme.primaryColor.copy(alpha = 0.55f), theme.primaryColor.copy(alpha = 0.55f)))
         }
     }
@@ -213,17 +234,31 @@ fun RioBottomNavigationBar(
             shape = dockShape,
             color = Color.Transparent,
             border = BorderStroke(
-                width = if (isPixelBox) 2.dp else 1.25.dp,
-                brush = dockBorderBrush
+                width = if (isPixelBox || isLocked) 2.dp else 1.25.dp,
+                brush = if (isLocked) {
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFF9E193E).copy(alpha = 0.8f),
+                            Color(0xFF4A184D).copy(alpha = 0.85f),
+                            Color(0xFF9E193E).copy(alpha = 0.8f)
+                        )
+                    )
+                } else {
+                    dockBorderBrush
+                }
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
+                .graphicsLayer {
+                    translationX = lockShakeOffset.value
+                    alpha = if (isLocked) 0.68f else 1f
+                }
                 .shadow(
                     elevation = if (isPixelBox) 4.dp else 14.dp,
                     shape = dockShape,
-                    ambientColor = theme.primaryColor.copy(alpha = 0.45f),
-                    spotColor = theme.primaryColor.copy(alpha = 0.5f)
+                    ambientColor = if (isLocked) Color(0xFF9E193E).copy(alpha = 0.45f) else theme.primaryColor.copy(alpha = 0.45f),
+                    spotColor = if (isLocked) Color(0xFF9E193E).copy(alpha = 0.5f) else theme.primaryColor.copy(alpha = 0.5f)
                 )
         ) {
             Box(
@@ -270,7 +305,7 @@ fun RioBottomNavigationBar(
                                 .clip(capsuleShape)
                                 .background(capsuleBgBrush)
                                 .border(
-                                    width = if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) 1.3.dp else 1.dp,
+                                    width = if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) 1.3.dp else 1.dp,
                                     brush = capsuleBorderBrush,
                                     shape = capsuleShape
                                 )
@@ -280,8 +315,8 @@ fun RioBottomNavigationBar(
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .padding(top = 2.dp)
-                                    .width(if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) 28.dp else 22.dp)
-                                    .height(if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) 3.dp else 2.5.dp)
+                                    .width(if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) 28.dp else 22.dp)
+                                    .height(if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) 3.dp else 2.5.dp)
                                     .clip(if (isPixelBox) RoundedCornerShape(1.dp) else CircleShape)
                                     .background(
                                         when {
@@ -290,6 +325,7 @@ fun RioBottomNavigationBar(
                                             theme == PlayerThemeOption.DEV_KRIS -> Color(0xFF80F0FF)
                                             theme == PlayerThemeOption.DEV_MICH -> Color(0xFFFFB3FF)
                                             theme == PlayerThemeOption.DEV_TITO -> Color(0xFFFFD6E8)
+                                            theme == PlayerThemeOption.DEV_JOEL -> Color(0xFFFFB3C1)
                                             else -> theme.primaryColor
                                         }
                                     )
@@ -324,6 +360,7 @@ fun RioBottomNavigationBar(
                             )
 
                             val targetContentColor = when {
+                                isLocked -> Color(0xFF8C7E96).copy(alpha = 0.72f)
                                 isSelected && isGameBoy -> Color(0xFF9BBC0F)
                                 isSelected && isMonochrome -> Color.White
                                 isSelected -> theme.primaryColor
@@ -344,23 +381,48 @@ fun RioBottomNavigationBar(
                                     .clickable(
                                         interactionSource = interactionSource,
                                         indication = null
-                                    ) { onTabSelected(tab) },
+                                    ) {
+                                        if (isLocked) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            scope.launch {
+                                                lockShakeOffset.animateTo(8f, tween(40))
+                                                lockShakeOffset.animateTo(-8f, tween(40))
+                                                lockShakeOffset.animateTo(5f, tween(40))
+                                                lockShakeOffset.animateTo(0f, tween(40))
+                                            }
+                                            onLockedTabTap()
+                                        } else {
+                                            onTabSelected(tab)
+                                        }
+                                    },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = if (isSelected) tab.icon else tab.unselectedIcon,
-                                    contentDescription = tab.localizedTitle(),
-                                    tint = contentColor,
-                                    modifier = Modifier
-                                        .size(if (tabs.size >= 5) 21.dp else 22.dp)
-                                        .graphicsLayer {
-                                            val sc = iconScaleState.value
-                                            scaleX = sc
-                                            scaleY = sc
-                                            translationY = iconLiftState.value.toPx()
-                                        }
-                                )
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.icon else tab.unselectedIcon,
+                                        contentDescription = tab.localizedTitle(),
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(if (tabs.size >= 5) 21.dp else 22.dp)
+                                            .graphicsLayer {
+                                                val sc = if (isLocked) 0.94f else iconScaleState.value
+                                                scaleX = sc
+                                                scaleY = sc
+                                                translationY = if (isLocked) 0f else iconLiftState.value.toPx()
+                                            }
+                                    )
+                                    if (isLocked) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = Color(0xFFD82E58),
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .offset(x = 4.dp, y = (-2).dp)
+                                        )
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = tab.localizedTitle(),

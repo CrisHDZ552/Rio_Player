@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rio_player.data.ListeningStatsSnapshot
 import com.example.rio_player.data.ListeningStatsStore
+import com.example.rio_player.data.RioAchievementsManager
 import com.example.rio_player.data.SongListeningEntry
 import com.example.rio_player.data.YearListeningSummary
 import com.example.rio_player.ui.model.PlayerThemeOption
@@ -133,7 +134,8 @@ fun TopSongsContent(
 
     val currentCalendar = remember { Calendar.getInstance() }
     val currentYear = remember { currentCalendar.get(Calendar.YEAR) }
-    val isEndOfYearSeason = remember { currentCalendar.get(Calendar.MONTH) >= Calendar.NOVEMBER }
+    val currentMonth = remember { currentCalendar.get(Calendar.MONTH) }
+    val isEndOfYearSeason = remember { currentMonth >= Calendar.NOVEMBER }
 
     // Bucket time to 1-minute resolution so remember blocks aren't invalidated on every recomposition
     val nowMinuteBucket = remember(effectiveSnapshot) { System.currentTimeMillis() / 60_000L }
@@ -188,10 +190,27 @@ fun TopSongsContent(
         }
     }
 
-    val totalListenMs = remember(rankedEntries, selectedPeriod, effectiveSnapshot) {
+    val totalListenMs = remember(rankedEntries, selectedPeriod, effectiveSnapshot, currentYear, currentMonth) {
         when (selectedPeriod) {
             PERIOD_ALL_TIME -> effectiveSnapshot.allTimeTotalListenMs
-            PERIOD_TODAY, PERIOD_THIS_WEEK, PERIOD_THIS_MONTH -> rankedEntries.sumOf { it.totalListenMs }
+            PERIOD_THIS_MONTH -> {
+                val hasMonthlyStoreData = effectiveSnapshot.yearSummaries.isNotEmpty() ||
+                    effectiveSnapshot.calendarDecemberListenMs.isNotEmpty()
+                if (hasMonthlyStoreData) {
+                    if (currentMonth == Calendar.DECEMBER) {
+                        RioAchievementsManager.getDecemberListenMs(effectiveSnapshot, currentYear)
+                    } else {
+                        effectiveSnapshot.yearSummaries[currentYear]
+                            ?.monthlyListenMs
+                            ?.getOrElse(currentMonth) { 0L }
+                            ?.coerceAtLeast(0L)
+                            ?: 0L
+                    }
+                } else {
+                    rankedEntries.sumOf { it.totalListenMs }
+                }
+            }
+            PERIOD_TODAY, PERIOD_THIS_WEEK -> rankedEntries.sumOf { it.totalListenMs }
             else -> effectiveSnapshot.yearSummaries[selectedPeriod]?.totalListenMs ?: 0L
         }
     }
@@ -244,6 +263,9 @@ fun TopSongsContent(
             )
             PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                 listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFA6C9), Color(0xFFFFD6E8))
+            )
+            PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFE5395B), Color(0xFFFF8FA3))
             )
             PlayerThemeOption.MICHX_NEON_PURPLE -> Brush.horizontalGradient(
                 listOf(Color(0xFF7C4DFF), Color(0xFFD500F9), Color(0xFF00E5FF))

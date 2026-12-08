@@ -17,7 +17,7 @@ class UserProfileManager(context: Context) {
     }
 
     fun getUserAvatar(): String {
-        return prefs.getString(KEY_USER_AVATAR, "🎧") ?: "🎧"
+        return prefs.getString(KEY_USER_AVATAR, "🎵") ?: "🎵"
     }
 
     fun saveUserAvatar(avatar: String) {
@@ -63,6 +63,30 @@ class UserProfileManager(context: Context) {
         private const val KEY_AVATAR_SCALE = "user_avatar_scale"
         private const val KEY_AVATAR_OFFSET_X = "user_avatar_offset_x"
         private const val KEY_AVATAR_OFFSET_Y = "user_avatar_offset_y"
-        val AVATAR_PRESETS = listOf("🎧", "🚀", "🦊", "⚡", "🎵", "👾", "🎮", "👑", "🔥", "🐱")
+
+        val AVATAR_PRESETS = listOf(
+            "🎵", "🎧", "⚡", "🦊", "🚀", "🦦", "🐱", "🎛️",
+            "👾", "✨", "🎮", "🔥", "👑", "🦝"
+        )
+
+        fun getRequiredLevelForAvatar(avatarEmoji: String): Int {
+            return when (avatarEmoji) {
+                "🎵" -> 1
+                "🎧" -> 2
+                "⚡" -> 3
+                "🦊" -> 4
+                "🚀" -> 5
+                "🦦" -> 6
+                "🐱" -> 7
+                "🎛️" -> 8
+                "👾" -> 9
+                "✨" -> 10
+                "🎮" -> 11
+                "🔥" -> 12
+                "👑" -> 14
+                "🦝" -> 15
+                else -> 1
+            }
+        }
     }
 }

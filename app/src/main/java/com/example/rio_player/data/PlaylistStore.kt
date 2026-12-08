@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
 import com.example.rio_player.ui.model.Playlist
+import com.example.rio_player.ui.model.Song
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,6 +76,14 @@ class PlaylistStore(context: Context) {
         return prefs.getStringSet("favorite_song_ids", emptySet()) ?: emptySet()
     }
 
+    fun hasMigratedStandaloneOnlineTracks(): Boolean {
+        return prefs.getBoolean("migrated_standalone_online_v1", false)
+    }
+
+    fun markStandaloneOnlineTracksMigrated() {
+        prefs.edit().putBoolean("migrated_standalone_online_v1", true).apply()
+    }
+
     private fun defaultPlaylists(): List<Playlist> {
         return listOf(
             Playlist(
@@ -126,6 +135,52 @@ class PlaylistStore(context: Context) {
             Color(argb)
         } catch (_: Exception) {
             Color(0xFF8E2DE2)
+        }
+    }
+
+    companion object {
+        /**
+         * Creates a new [Playlist] pre-populated with all valid distinct song IDs from [folderSongs],
+         * preserving the order provided by the folder view.
+         */
+        fun buildPlaylistFromFolder(
+            id: String,
+            name: String,
+            description: String,
+            folderSongs: List<Song>,
+            gradientColors: List<Color>,
+            coverImagePath: String? = null
+        ): Playlist {
+            val distinctSongIds = folderSongs
+                .map { it.id }
+                .filter { it.isNotBlank() && it != "default" }
+                .distinct()
+            return Playlist(
+                id = id,
+                name = name,
+                description = description,
+                songCount = distinctSongIds.size,
+                gradientColors = gradientColors,
+                songIds = distinctSongIds,
+                coverImagePath = coverImagePath
+            )
+        }
+
+        /**
+         * Appends any songs from [folderSongs] not already present in [playlist], preserving order.
+         * Returns the updated [Playlist] paired with the count of newly added tracks.
+         */
+        fun mergeFolderSongsIntoPlaylist(
+            playlist: Playlist,
+            folderSongs: List<Song>
+        ): Pair<Playlist, Int> {
+            val existingSet = playlist.songIds.toHashSet()
+            val newIds = folderSongs
+                .map { it.id }
+                .filter { it.isNotBlank() && it != "default" && existingSet.add(it) }
+            if (newIds.isEmpty()) return playlist to 0
+            val merged = playlist.songIds + newIds
+            return playlist.copy(songIds = merged, songCount = merged.size) to newIds.size
         }
     }
 }

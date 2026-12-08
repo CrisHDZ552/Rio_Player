@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.example.rio_player.data.PlaybackStateStore
 import com.example.rio_player.ui.model.MusicFolder
 import com.example.rio_player.ui.model.Song
 import org.json.JSONObject
@@ -186,6 +187,7 @@ object SongPackageIO {
             val chooser = Intent.createChooser(shareIntent, "Compartir \"$songTitle\"")
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
+            PlaybackStateStore(context).markSongShared()
             SongShareResult(success = true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed launching share chooser for .riosong", e)

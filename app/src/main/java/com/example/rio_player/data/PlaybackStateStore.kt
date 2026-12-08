@@ -2,7 +2,11 @@ package com.example.rio_player.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.rio_player.ui.model.PlayerThemeOption
 import com.example.rio_player.widget.RioPlayerWidgetProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class PlaybackStateStore(context: Context) {
 
@@ -145,11 +149,370 @@ class PlaybackStateStore(context: Context) {
     }
 
     fun savePlaybackSpeed(speed: Float) {
-        prefs.edit().putFloat("playback_speed", speed.coerceIn(0.5f, 10.0f)).apply()
+        val clamped = speed.coerceIn(0.5f, 10.0f)
+        val editor = prefs.edit().putFloat("playback_speed", clamped)
+        if (clamped > 1.05f) {
+            editor.putBoolean("has_increased_playback_speed", true)
+        } else if (clamped < 0.95f) {
+            editor.putBoolean("has_decreased_playback_speed", true)
+        }
+        editor.apply()
     }
 
     fun getPlaybackSpeed(): Float {
         return prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 10.0f)
+    }
+
+    fun hasIncreasedPlaybackSpeed(): Boolean {
+        return prefs.getBoolean("has_increased_playback_speed", false)
+    }
+
+    fun hasDecreasedPlaybackSpeed(): Boolean {
+        return prefs.getBoolean("has_decreased_playback_speed", false)
+    }
+
+    fun markPlaybackSpeedIncreased() {
+        prefs.edit().putBoolean("has_increased_playback_speed", true).apply()
+    }
+
+    fun markPlaybackSpeedDecreased() {
+        prefs.edit().putBoolean("has_decreased_playback_speed", true).apply()
+    }
+
+    fun markSongShared() {
+        prefs.edit().putBoolean("has_shared_song", true).apply()
+        _sharedSongFlow.value = true
+    }
+
+    fun clearSongShared() {
+        prefs.edit().putBoolean("has_shared_song", false).apply()
+        _sharedSongFlow.value = false
+    }
+
+    fun hasSharedSong(): Boolean {
+        val shared = prefs.getBoolean("has_shared_song", false)
+        if (shared && !_sharedSongFlow.value) {
+            _sharedSongFlow.value = true
+        }
+        return shared
+    }
+
+    fun markPlayedTopSongOnDec31() {
+        prefs.edit().putBoolean("has_played_top_song_on_dec31", true).apply()
+        _playedTopSongOnDec31Flow.value = true
+    }
+
+    fun clearPlayedTopSongOnDec31() {
+        prefs.edit().putBoolean("has_played_top_song_on_dec31", false).apply()
+        _playedTopSongOnDec31Flow.value = false
+    }
+
+    fun hasPlayedTopSongOnDec31(): Boolean {
+        val played = prefs.getBoolean("has_played_top_song_on_dec31", false)
+        if (played && !_playedTopSongOnDec31Flow.value) {
+            _playedTopSongOnDec31Flow.value = true
+        }
+        return played
+    }
+
+    fun markBugReported() {
+        prefs.edit().putBoolean("has_reported_bug", true).apply()
+        _reportedBugFlow.value = true
+    }
+
+    fun clearBugReported() {
+        prefs.edit().putBoolean("has_reported_bug", false).apply()
+        _reportedBugFlow.value = false
+    }
+
+    fun hasReportedBug(): Boolean {
+        val reported = prefs.getBoolean("has_reported_bug", false)
+        if (reported && !_reportedBugFlow.value) {
+            _reportedBugFlow.value = true
+        }
+        return reported
+    }
+
+    fun markPirateTokenFound() {
+        prefs.edit().putBoolean("has_found_pirate_token", true).apply()
+        _pirateTokenFoundFlow.value = true
+    }
+
+    fun clearPirateTokenFound() {
+        prefs.edit().putBoolean("has_found_pirate_token", false).apply()
+        _pirateTokenFoundFlow.value = false
+    }
+
+    fun hasFoundPirateToken(): Boolean {
+        val found = prefs.getBoolean("has_found_pirate_token", false)
+        if (found && !_pirateTokenFoundFlow.value) {
+            _pirateTokenFoundFlow.value = true
+        }
+        return found
+    }
+
+    fun markWrappedOpened() {
+        prefs.edit().putBoolean("has_opened_wrapped", true).apply()
+        _wrappedOpenedFlow.value = true
+    }
+
+    fun clearWrappedOpened() {
+        prefs.edit().putBoolean("has_opened_wrapped", false).apply()
+        _wrappedOpenedFlow.value = false
+    }
+
+    fun hasOpenedWrapped(): Boolean {
+        val opened = prefs.getBoolean("has_opened_wrapped", false)
+        if (opened && !_wrappedOpenedFlow.value) {
+            _wrappedOpenedFlow.value = true
+        }
+        return opened
+    }
+
+    fun markPausedAtTwelve() {
+        prefs.edit().putBoolean("has_paused_at_twelve", true).apply()
+        _pausedAtTwelveFlow.value = true
+    }
+
+    fun clearPausedAtTwelve() {
+        prefs.edit().putBoolean("has_paused_at_twelve", false).apply()
+        _pausedAtTwelveFlow.value = false
+    }
+
+    fun hasPausedAtTwelve(): Boolean {
+        val paused = prefs.getBoolean("has_paused_at_twelve", false)
+        if (paused && !_pausedAtTwelveFlow.value) {
+            _pausedAtTwelveFlow.value = true
+        }
+        return paused
+    }
+
+    fun markFinalHoursListened() {
+        prefs.edit().putBoolean("has_listened_final_hours", true).apply()
+        _finalHoursListenedFlow.value = true
+    }
+
+    fun clearFinalHoursListened() {
+        prefs.edit().putBoolean("has_listened_final_hours", false).apply()
+        _finalHoursListenedFlow.value = false
+    }
+
+    fun hasListenedFinalHours(): Boolean {
+        val listened = prefs.getBoolean("has_listened_final_hours", false)
+        if (listened && !_finalHoursListenedFlow.value) {
+            _finalHoursListenedFlow.value = true
+        }
+        return listened
+    }
+
+    fun markAdWatched() {
+        prefs.edit().putBoolean("has_watched_ad", true).apply()
+        _adWatchedFlow.value = true
+    }
+
+    fun clearAdWatched() {
+        prefs.edit().putBoolean("has_watched_ad", false).apply()
+        _adWatchedFlow.value = false
+    }
+
+    fun hasWatchedAd(): Boolean {
+        val watched = prefs.getBoolean("has_watched_ad", false)
+        if (watched && !_adWatchedFlow.value) {
+            _adWatchedFlow.value = true
+        }
+        return watched
+    }
+
+    fun markMysteryModeUnlocked() {
+        prefs.edit().putBoolean("has_unlocked_mystery_mode", true).apply()
+        _mysteryModeUnlockedFlow.value = true
+    }
+
+    fun clearMysteryModeUnlocked() {
+        prefs.edit().putBoolean("has_unlocked_mystery_mode", false).apply()
+        _mysteryModeUnlockedFlow.value = false
+    }
+
+    fun hasUnlockedMysteryMode(): Boolean {
+        val unlocked = prefs.getBoolean("has_unlocked_mystery_mode", false)
+        if (unlocked && !_mysteryModeUnlockedFlow.value) {
+            _mysteryModeUnlockedFlow.value = true
+        }
+        return unlocked
+    }
+
+    fun markUsedMysteryInPlaylistOrFolder() {
+        prefs.edit().putBoolean("has_used_mystery_in_playlist_or_folder", true).apply()
+        _usedMysteryInPlaylistOrFolderFlow.value = true
+    }
+
+    fun clearUsedMysteryInPlaylistOrFolder() {
+        prefs.edit().putBoolean("has_used_mystery_in_playlist_or_folder", false).apply()
+        _usedMysteryInPlaylistOrFolderFlow.value = false
+    }
+
+    fun hasUsedMysteryInPlaylistOrFolder(): Boolean {
+        val used = prefs.getBoolean("has_used_mystery_in_playlist_or_folder", false)
+        if (used && !_usedMysteryInPlaylistOrFolderFlow.value) {
+            _usedMysteryInPlaylistOrFolderFlow.value = true
+        }
+        return used
+    }
+
+    fun markUsernameChanged() {
+        prefs.edit().putBoolean("has_changed_username", true).apply()
+        _usernameChangedFlow.value = true
+    }
+
+    fun clearUsernameChanged() {
+        prefs.edit().putBoolean("has_changed_username", false).apply()
+        _usernameChangedFlow.value = false
+    }
+
+    fun hasChangedUsername(): Boolean {
+        val changed = prefs.getBoolean("has_changed_username", false)
+        if (changed && !_usernameChangedFlow.value) {
+            _usernameChangedFlow.value = true
+        }
+        return changed
+    }
+
+    fun markListenedMexicoIndependence() {
+        prefs.edit().putBoolean("has_listened_mexico_independence", true).apply()
+        _mexicoIndependenceListenedFlow.value = true
+    }
+
+    fun clearListenedMexicoIndependence() {
+        prefs.edit().putBoolean("has_listened_mexico_independence", false).apply()
+        _mexicoIndependenceListenedFlow.value = false
+    }
+
+    fun hasListenedMexicoIndependence(): Boolean {
+        val listened = prefs.getBoolean("has_listened_mexico_independence", false)
+        if (listened && !_mexicoIndependenceListenedFlow.value) {
+            _mexicoIndependenceListenedFlow.value = true
+        }
+        return listened
+    }
+
+    fun markShakenToChangeSong() {
+        prefs.edit().putBoolean("has_shaken_to_change_song", true).apply()
+        _shakenToChangeSongFlow.value = true
+    }
+
+    fun clearShakenToChangeSong() {
+        prefs.edit().putBoolean("has_shaken_to_change_song", false).apply()
+        _shakenToChangeSongFlow.value = false
+    }
+
+    fun hasShakenToChangeSong(): Boolean {
+        val shaken = prefs.getBoolean("has_shaken_to_change_song", false)
+        if (shaken && !_shakenToChangeSongFlow.value) {
+            _shakenToChangeSongFlow.value = true
+        }
+        return shaken
+    }
+
+    fun markSearchedOnlyF() {
+        prefs.edit().putBoolean("has_searched_only_f", true).apply()
+        _searchedOnlyFFlow.value = true
+    }
+
+    fun clearSearchedOnlyF() {
+        prefs.edit().putBoolean("has_searched_only_f", false).apply()
+        _searchedOnlyFFlow.value = false
+    }
+
+    fun hasSearchedOnlyF(): Boolean {
+        val searched = prefs.getBoolean("has_searched_only_f", false)
+        if (searched && !_searchedOnlyFFlow.value) {
+            _searchedOnlyFFlow.value = true
+        }
+        return searched
+    }
+
+    fun markCheckedUpdateUpToDate() {
+        prefs.edit().putBoolean("has_checked_update_up_to_date", true).apply()
+        _checkedUpdateUpToDateFlow.value = true
+    }
+
+    fun clearCheckedUpdateUpToDate() {
+        prefs.edit().putBoolean("has_checked_update_up_to_date", false).apply()
+        _checkedUpdateUpToDateFlow.value = false
+    }
+
+    fun hasCheckedUpdateUpToDate(): Boolean {
+        val checked = prefs.getBoolean("has_checked_update_up_to_date", false)
+        if (checked && !_checkedUpdateUpToDateFlow.value) {
+            _checkedUpdateUpToDateFlow.value = true
+        }
+        return checked
+    }
+
+    fun markLevel3FpsRewardClaimed() {
+        prefs.edit().putBoolean("claimed_level3_fps_reward", true).apply()
+        _level3FpsRewardClaimedFlow.value = true
+    }
+
+    fun clearLevel3FpsRewardClaimed() {
+        prefs.edit().putBoolean("claimed_level3_fps_reward", false).apply()
+        _level3FpsRewardClaimedFlow.value = false
+    }
+
+    fun hasClaimedLevel3FpsReward(): Boolean {
+        val claimed = prefs.getBoolean("claimed_level3_fps_reward", false)
+        if (claimed && !_level3FpsRewardClaimedFlow.value) {
+            _level3FpsRewardClaimedFlow.value = true
+        }
+        return claimed
+    }
+
+    fun isCobaltVinylEquipped(): Boolean {
+        val equipped = prefs.getBoolean("cobalt_vinyl_equipped", false)
+        if (equipped != _cobaltVinylEquippedFlow.value) {
+            _cobaltVinylEquippedFlow.value = equipped
+        }
+        return equipped
+    }
+
+    fun setCobaltVinylEquipped(equipped: Boolean) {
+        prefs.edit().putBoolean("cobalt_vinyl_equipped", equipped).apply()
+        _cobaltVinylEquippedFlow.value = equipped
+    }
+
+    fun clearAllAchievementActionFlags() {
+        prefs.edit()
+            .putBoolean("has_shared_song", false)
+            .putBoolean("has_played_top_song_on_dec31", false)
+            .putBoolean("has_reported_bug", false)
+            .putBoolean("has_found_pirate_token", false)
+            .putBoolean("has_opened_wrapped", false)
+            .putBoolean("has_paused_at_twelve", false)
+            .putBoolean("has_listened_final_hours", false)
+            .putBoolean("has_watched_ad", false)
+            .putBoolean("has_unlocked_mystery_mode", false)
+            .putBoolean("has_used_mystery_in_playlist_or_folder", false)
+            .putBoolean("has_changed_username", false)
+            .putBoolean("has_listened_mexico_independence", false)
+            .putBoolean("has_shaken_to_change_song", false)
+            .putBoolean("has_searched_only_f", false)
+            .putBoolean("has_checked_update_up_to_date", false)
+            .apply()
+        _sharedSongFlow.value = false
+        _playedTopSongOnDec31Flow.value = false
+        _reportedBugFlow.value = false
+        _pirateTokenFoundFlow.value = false
+        _wrappedOpenedFlow.value = false
+        _pausedAtTwelveFlow.value = false
+        _finalHoursListenedFlow.value = false
+        _adWatchedFlow.value = false
+        _mysteryModeUnlockedFlow.value = false
+        _usedMysteryInPlaylistOrFolderFlow.value = false
+        _usernameChangedFlow.value = false
+        _mexicoIndependenceListenedFlow.value = false
+        _shakenToChangeSongFlow.value = false
+        _searchedOnlyFFlow.value = false
+        _checkedUpdateUpToDateFlow.value = false
     }
 
     fun saveSeekStepSeconds(seconds: Int) {
@@ -186,12 +549,44 @@ class PlaybackStateStore(context: Context) {
         prefs.edit().putStringSet("unlocked_dev_themes", updated).apply()
     }
 
+    /**
+     * Security lock on app close/start: locks all developer themes except the one currently active.
+     * If the user is not using any developer theme, all developer themes are relocked.
+     */
+    fun lockDeveloperThemesExceptActive(activeThemeName: String) {
+        val devThemeNames = PlayerThemeOption.entries
+            .filter { it.themeCategory == "DEVELOPER" }
+            .map { it.name }
+            .toSet()
+
+        val isCurrentlyUsingDevTheme = devThemeNames.contains(activeThemeName)
+        val remainingUnlocked = if (isCurrentlyUsingDevTheme) {
+            setOf(activeThemeName)
+        } else {
+            emptySet()
+        }
+
+        prefs.edit()
+            .putStringSet("unlocked_dev_themes", remainingUnlocked)
+            .putBoolean("temp_admin_themes_unlocked", false)
+            .putBoolean("temp_admin_icons_unlocked", false)
+            .apply()
+    }
+
     fun isTempAdminThemesUnlocked(): Boolean {
         return prefs.getBoolean("temp_admin_themes_unlocked", false)
     }
 
     fun setTempAdminThemesUnlocked(unlocked: Boolean) {
         prefs.edit().putBoolean("temp_admin_themes_unlocked", unlocked).apply()
+    }
+
+    fun isTempAdminIconsUnlocked(): Boolean {
+        return prefs.getBoolean("temp_admin_icons_unlocked", false)
+    }
+
+    fun setTempAdminIconsUnlocked(unlocked: Boolean) {
+        prefs.edit().putBoolean("temp_admin_icons_unlocked", unlocked).apply()
     }
 
     fun getActiveSeason(): String {
@@ -290,8 +685,172 @@ class PlaybackStateStore(context: Context) {
         prefs.edit().putString("tito_dev_vinyl_style", styleName).apply()
     }
 
+    fun getJoelDevVinylStyle(): String {
+        return prefs.getString("joel_dev_vinyl_style", "GARNET_PASTURE") ?: "GARNET_PASTURE"
+    }
+
+    fun saveJoelDevVinylStyle(styleName: String) {
+        prefs.edit().putString("joel_dev_vinyl_style", styleName).apply()
+    }
+
+    /**
+     * Stores a user-chosen custom launcher app icon (e.g. "FOX") that persists across theme changes.
+     * Null or blank restores automatic theme-driven icons.
+     */
+    fun getCustomPinnedAppIconId(): String? {
+        return prefs.getString("custom_pinned_app_icon_id", null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun saveCustomPinnedAppIconId(iconId: String?) {
+        prefs.edit().putString("custom_pinned_app_icon_id", iconId.orEmpty()).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // AdMob Rewarded Ads progress (3 ads per theme, 1 ad per icon)
+    // -------------------------------------------------------------------------
+
+    fun getUnlockedAdThemes(): Set<String> {
+        val unlocked = prefs.getStringSet("unlocked_ad_themes", emptySet())?.toSet() ?: emptySet()
+        if (_unlockedAdThemesFlow.value != unlocked) {
+            _unlockedAdThemesFlow.value = unlocked
+        }
+        return unlocked
+    }
+
+    fun getThemeAdProgress(themeName: String): Int {
+        if (getUnlockedAdThemes().contains(themeName)) return ADS_REQUIRED_FOR_THEME
+        return prefs.getInt("ad_theme_progress_$themeName", 0).coerceIn(0, ADS_REQUIRED_FOR_THEME)
+    }
+
+    fun getThemeAdProgressMap(themeNames: Collection<String>): Map<String, Int> {
+        val unlocked = getUnlockedAdThemes()
+        val map = themeNames.associateWith { name ->
+            if (unlocked.contains(name)) ADS_REQUIRED_FOR_THEME
+            else prefs.getInt("ad_theme_progress_$name", 0).coerceIn(0, ADS_REQUIRED_FOR_THEME)
+        }
+        _themeAdProgressFlow.value = map
+        return map
+    }
+
+    fun recordThemeAdWatched(themeName: String): Int {
+        val current = getThemeAdProgress(themeName)
+        val updated = (current + 1).coerceAtMost(ADS_REQUIRED_FOR_THEME)
+        val editor = prefs.edit().putInt("ad_theme_progress_$themeName", updated)
+        val unlocked = getUnlockedAdThemes().toMutableSet()
+        if (updated >= ADS_REQUIRED_FOR_THEME) {
+            unlocked.add(themeName)
+            editor.putStringSet("unlocked_ad_themes", unlocked)
+        }
+        editor.apply()
+        markAdWatched()
+        _unlockedAdThemesFlow.value = unlocked.toSet()
+        _themeAdProgressFlow.value = _themeAdProgressFlow.value.toMutableMap().apply {
+            put(themeName, updated)
+        }
+        return updated
+    }
+
+    fun getUnlockedAdIcons(): Set<String> {
+        val unlocked = prefs.getStringSet("unlocked_ad_icons", emptySet())?.toSet() ?: emptySet()
+        if (_unlockedAdIconsFlow.value != unlocked) {
+            _unlockedAdIconsFlow.value = unlocked
+        }
+        return unlocked
+    }
+
+    fun isAdIconUnlocked(iconId: String): Boolean {
+        return getUnlockedAdIcons().contains(iconId)
+    }
+
+    fun unlockAdIcon(iconId: String) {
+        val unlocked = getUnlockedAdIcons().toMutableSet()
+        unlocked.add(iconId)
+        prefs.edit().putStringSet("unlocked_ad_icons", unlocked).apply()
+        markAdWatched()
+        _unlockedAdIconsFlow.value = unlocked.toSet()
+    }
+
+    fun restoreAdUnlocksAndProgress(
+        unlockedThemes: Set<String>,
+        themeProgress: Map<String, Int>,
+        unlockedIcons: Set<String>
+    ) {
+        val editor = prefs.edit()
+            .putStringSet("unlocked_ad_themes", unlockedThemes)
+            .putStringSet("unlocked_ad_icons", unlockedIcons)
+        themeProgress.forEach { (themeName, count) ->
+            editor.putInt("ad_theme_progress_$themeName", count.coerceIn(0, ADS_REQUIRED_FOR_THEME))
+        }
+        editor.apply()
+        _unlockedAdThemesFlow.value = unlockedThemes.toSet()
+        _themeAdProgressFlow.value = themeProgress.toMap()
+        _unlockedAdIconsFlow.value = unlockedIcons.toSet()
+    }
+
     companion object {
         const val NOTIFICATION_MODE_SEEK = "SEEK"
         const val NOTIFICATION_MODE_MODES = "MODES"
+        const val ADS_REQUIRED_FOR_THEME = 3
+        const val ADS_REQUIRED_FOR_ICON = 1
+
+        private val _sharedSongFlow = MutableStateFlow(false)
+        val sharedSongFlow: StateFlow<Boolean> = _sharedSongFlow.asStateFlow()
+
+        private val _playedTopSongOnDec31Flow = MutableStateFlow(false)
+        val playedTopSongOnDec31Flow: StateFlow<Boolean> = _playedTopSongOnDec31Flow.asStateFlow()
+
+        private val _reportedBugFlow = MutableStateFlow(false)
+        val reportedBugFlow: StateFlow<Boolean> = _reportedBugFlow.asStateFlow()
+
+        private val _pirateTokenFoundFlow = MutableStateFlow(false)
+        val pirateTokenFoundFlow: StateFlow<Boolean> = _pirateTokenFoundFlow.asStateFlow()
+
+        private val _wrappedOpenedFlow = MutableStateFlow(false)
+        val wrappedOpenedFlow: StateFlow<Boolean> = _wrappedOpenedFlow.asStateFlow()
+
+        private val _pausedAtTwelveFlow = MutableStateFlow(false)
+        val pausedAtTwelveFlow: StateFlow<Boolean> = _pausedAtTwelveFlow.asStateFlow()
+
+        private val _finalHoursListenedFlow = MutableStateFlow(false)
+        val finalHoursListenedFlow: StateFlow<Boolean> = _finalHoursListenedFlow.asStateFlow()
+
+        private val _adWatchedFlow = MutableStateFlow(false)
+        val adWatchedFlow: StateFlow<Boolean> = _adWatchedFlow.asStateFlow()
+
+        private val _mysteryModeUnlockedFlow = MutableStateFlow(false)
+        val mysteryModeUnlockedFlow: StateFlow<Boolean> = _mysteryModeUnlockedFlow.asStateFlow()
+
+        private val _usedMysteryInPlaylistOrFolderFlow = MutableStateFlow(false)
+        val usedMysteryInPlaylistOrFolderFlow: StateFlow<Boolean> = _usedMysteryInPlaylistOrFolderFlow.asStateFlow()
+
+        private val _usernameChangedFlow = MutableStateFlow(false)
+        val usernameChangedFlow: StateFlow<Boolean> = _usernameChangedFlow.asStateFlow()
+
+        private val _mexicoIndependenceListenedFlow = MutableStateFlow(false)
+        val mexicoIndependenceListenedFlow: StateFlow<Boolean> = _mexicoIndependenceListenedFlow.asStateFlow()
+
+        private val _shakenToChangeSongFlow = MutableStateFlow(false)
+        val shakenToChangeSongFlow: StateFlow<Boolean> = _shakenToChangeSongFlow.asStateFlow()
+
+        private val _searchedOnlyFFlow = MutableStateFlow(false)
+        val searchedOnlyFFlow: StateFlow<Boolean> = _searchedOnlyFFlow.asStateFlow()
+
+        private val _checkedUpdateUpToDateFlow = MutableStateFlow(false)
+        val checkedUpdateUpToDateFlow: StateFlow<Boolean> = _checkedUpdateUpToDateFlow.asStateFlow()
+
+        private val _level3FpsRewardClaimedFlow = MutableStateFlow(false)
+        val level3FpsRewardClaimedFlow: StateFlow<Boolean> = _level3FpsRewardClaimedFlow.asStateFlow()
+
+        private val _cobaltVinylEquippedFlow = MutableStateFlow(false)
+        val cobaltVinylEquippedFlow: StateFlow<Boolean> = _cobaltVinylEquippedFlow.asStateFlow()
+
+        private val _unlockedAdThemesFlow = MutableStateFlow<Set<String>>(emptySet())
+        val unlockedAdThemesFlow: StateFlow<Set<String>> = _unlockedAdThemesFlow.asStateFlow()
+
+        private val _themeAdProgressFlow = MutableStateFlow<Map<String, Int>>(emptyMap())
+        val themeAdProgressFlow: StateFlow<Map<String, Int>> = _themeAdProgressFlow.asStateFlow()
+
+        private val _unlockedAdIconsFlow = MutableStateFlow<Set<String>>(emptySet())
+        val unlockedAdIconsFlow: StateFlow<Set<String>> = _unlockedAdIconsFlow.asStateFlow()
     }
 }

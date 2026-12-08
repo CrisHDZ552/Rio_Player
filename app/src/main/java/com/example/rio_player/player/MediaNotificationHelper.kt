@@ -84,8 +84,9 @@ class MediaNotificationHelper(private val context: Context) {
         seekStepSeconds: Int = 10,
         notificationControlMode: String = PlaybackStateStore.NOTIFICATION_MODE_SEEK
     ): Notification {
-        // Use transparent foreground silhouette so Android status bar / media card shows the real theme icon (not a solid square)
-        val smallIcon = ThemeArtworkGenerator.resolveSmallNotificationIcon(theme)
+        // Use compact 72×72 IconCompat for raster icons (avoids shipping 432×432 nodpi PNGs into SystemUI)
+        val smallIconCompat = ThemeArtworkGenerator.resolveSmallNotificationIconCompat(context, theme)
+        val smallIcon = ThemeArtworkGenerator.resolveSmallNotificationIcon(context, theme)
 
         val displayTitle = if (isCensored) "🎵 Canción Sorpresa" else song.title
         val displayText = if (isCensored) "??? • MISTERIO" else "${song.artist} • ${song.album}"
@@ -102,7 +103,13 @@ class MediaNotificationHelper(private val context: Context) {
         val useSeekButtons = notificationControlMode != PlaybackStateStore.NOTIFICATION_MODE_MODES
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(smallIcon)
+            .apply {
+                if (smallIconCompat != null) {
+                    setSmallIcon(smallIconCompat)
+                } else {
+                    setSmallIcon(smallIcon)
+                }
+            }
             .setContentTitle(displayTitle)
             .setContentText(displayText)
             .setSubText("Rio Player • ${theme.title}")

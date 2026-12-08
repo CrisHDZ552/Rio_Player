@@ -16,6 +16,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.example.rio_player.data.PlaybackStateStore
 import com.example.rio_player.ui.model.Song
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -599,6 +600,7 @@ object SongFileManager {
             val chooser = Intent.createChooser(shareIntent, "Compartir audio \"${song.title}\"")
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
+            PlaybackStateStore(context).markSongShared()
             SongShareResult(true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed sharing original audio file", e)

@@ -26,20 +26,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.rio_player.data.UserProfileManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -51,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +82,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rio_player.R
+import com.example.rio_player.data.ListeningStatsSnapshot
+import com.example.rio_player.data.LyricsStore
+import com.example.rio_player.data.PlaybackStateStore
+import com.example.rio_player.data.RIO_RPG_LEVEL_TIERS
+import com.example.rio_player.data.RewardedAdManager
+import com.example.rio_player.data.RioAchievementProgress
+import com.example.rio_player.data.RioAchievementsManager
+import com.example.rio_player.data.RioRpgProgress
+import com.example.rio_player.data.findActivity
+import com.example.rio_player.player.AppThemeIconManager
+import com.example.rio_player.player.PinnedAppIconOption
 import com.example.rio_player.ui.model.PlayerThemeOption
 import com.example.rio_player.ui.theme.SpecialThemeBackgroundOverlay
 import com.example.rio_player.ui.theme.getCustomization
@@ -119,7 +140,8 @@ data class ShopAppIconEntry(
     val badgeLabel: String,
     @param:DrawableRes val iconRes: Int,
     val accentColor: Color,
-    val requiresAds: Boolean = true
+    val requiresAds: Boolean = true,
+    val pinnedOption: PinnedAppIconOption? = null
 )
 
 val SHOP_APP_ICON_ITEMS = listOf(
@@ -128,70 +150,90 @@ val SHOP_APP_ICON_ITEMS = listOf(
         description = "Ícono oficial KriX de nutria azul eléctrica",
         badgeLabel = "KRIX",
         iconRes = R.drawable.logo_nut_player_blue,
-        accentColor = Color(0xFF00D4FF)
+        accentColor = Color(0xFF00D4FF),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.NUTRIA_BLUE
     ),
     ShopAppIconEntry(
         name = "Nutria River 🦦",
-        description = "Ícono clásico KriX de nutria naranja y río turquesa",
-        badgeLabel = "KRIX",
+        description = "Recompensa Nivel 5 RPG • Fijo al cambiar tema y en los vinilos",
+        badgeLabel = "NIVEL 5",
         iconRes = R.drawable.logo_nut_player,
-        accentColor = Color(0xFFFF8A3D)
+        accentColor = Color(0xFFFF8A3D),
+        requiresAds = false,
+        pinnedOption = PinnedAppIconOption.NUTRIA_RIVER
     ),
     ShopAppIconEntry(
         name = "Riolu Aura 💙",
         description = "Ícono de aura de combate azul eléctrico",
         badgeLabel = "KRIX",
         iconRes = R.drawable.logo_rio_player,
-        accentColor = Color(0xFF29B6F6)
+        accentColor = Color(0xFF29B6F6),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.RIOLU_AURA
     ),
     ShopAppIconEntry(
         name = "Zorro Flame 🦊",
-        description = "Ícono ardiente de zorro en naranja neón y ámbar",
+        description = "Ícono ardiente KriX del zorro flameante",
         badgeLabel = "KRIX",
         iconRes = R.drawable.logo_fox_player,
-        accentColor = Color(0xFFFF5722)
+        accentColor = Color(0xFFFF5722),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.FOX_FLAME
     ),
     ShopAppIconEntry(
         name = "Mapache Neón Verde 🦝",
-        description = "Ícono clásico MichX con mapache verde neón",
-        badgeLabel = "MICHX",
+        description = "Recompensa Especial Nivel 15 • Fijo al cambiar tema y en los vinilos",
+        badgeLabel = "NIVEL 15",
         iconRes = R.drawable.logo_mich_player,
-        accentColor = Color(0xFF76FF03)
+        accentColor = Color(0xFF76FF03),
+        requiresAds = false,
+        pinnedOption = PinnedAppIconOption.MICHX_GREEN
     ),
     ShopAppIconEntry(
         name = "Mapache Neón Púrpura 💜",
         description = "Ícono MichX edición violeta y neón ultravioleta",
         badgeLabel = "MICHX",
         iconRes = R.drawable.logo_mich_player_purple,
-        accentColor = Color(0xFFD500F9)
+        accentColor = Color(0xFFD500F9),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.MICHX_PURPLE
     ),
     ShopAppIconEntry(
         name = "Mapache Monocromo B&W 🦝",
         description = "Ícono MichX minimalista en blanco y negro",
         badgeLabel = "MICHX",
         iconRes = R.drawable.logo_mich_player_bw,
-        accentColor = Color(0xFFE0E0E0)
+        accentColor = Color(0xFFE0E0E0),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.MICHX_BW
     ),
     ShopAppIconEntry(
         name = "Panda Rojo TitoX 🐾",
         description = "Ícono exclusivo TitoX inspirado en el panda rojo",
         badgeLabel = "TITOX",
         iconRes = R.drawable.logo_tito_player,
-        accentColor = Color(0xFFFF7043)
+        accentColor = Color(0xFFFF7043),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.TITOX_PANDA
     ),
     ShopAppIconEntry(
         name = "Panda Rojo Rosa 🌸",
         description = "Ícono pastel sakura del panda rojo Tito Edición Estelar",
         badgeLabel = "TITOX",
         iconRes = R.drawable.logo_tito_player_pink,
-        accentColor = Color(0xFFFFA6C9)
+        accentColor = Color(0xFFFFA6C9),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.TITOX_PINK
     ),
     ShopAppIconEntry(
         name = "AngX Deltarune ♠️",
         description = "Ícono temático AngX de estética oscura retro",
         badgeLabel = "ANGX",
         iconRes = R.drawable.logo_angx_deltarune,
-        accentColor = Color(0xFF7C4DFF)
+        accentColor = Color(0xFF7C4DFF),
+        requiresAds = true,
+        pinnedOption = PinnedAppIconOption.ANGX_DELTARUNE
     )
 )
 
@@ -201,20 +243,24 @@ data class ShopAvatarEntry(
     val description: String,
     val badgeLabel: String,
     val accentColor: Color,
-    val requiresAds: Boolean = true
+    val requiredLevel: Int = UserProfileManager.getRequiredLevelForAvatar(emoji)
 )
 
 val SHOP_AVATAR_ITEMS = listOf(
-    ShopAvatarEntry("🎧", "Melómano Pro", "Audífonos de estudio", "AVATAR PERFIL", Color(0xFF00E5FF)),
-    ShopAvatarEntry("🚀", "Viajero Espacial", "Ritmo cósmico", "AVATAR PERFIL", Color(0xFF448AFF)),
-    ShopAvatarEntry("🦊", "Zorro Nocturno", "Ágil e intenso", "AVATAR PERFIL", Color(0xFFFF6D00)),
-    ShopAvatarEntry("⚡", "Alto Voltaje", "Energía eléctrica", "AVATAR PERFIL", Color(0xFFFFD600)),
-    ShopAvatarEntry("🎵", "Nota Maestra", "Emblema musical", "AVATAR PERFIL", Color(0xFF7C4DFF)),
-    ShopAvatarEntry("👾", "Pixel Arcade", "Espíritu retro 8-bit", "AVATAR PERFIL", Color(0xFF00E676)),
-    ShopAvatarEntry("🎮", "Jugador Retro", "Mando gamer clásico", "AVATAR PERFIL", Color(0xFFE040FB)),
-    ShopAvatarEntry("👑", "Corona Real", "Realeza musical", "AVATAR PERFIL", Color(0xFFFFD54F)),
-    ShopAvatarEntry("🔥", "Fuego Total", "Playlists encendidas", "AVATAR PERFIL", Color(0xFFFF5252)),
-    ShopAvatarEntry("🐱", "Gato Chill", "Modo relajado", "AVATAR PERFIL", Color(0xFFFF80AB))
+    ShopAvatarEntry("🎵", "Nota Maestra", "Emblema inicial (Rio Nv.1)", "AVATAR PERFIL", Color(0xFF7C4DFF)),
+    ShopAvatarEntry("🎧", "Melómano Pro", "Audífonos de estudio (Rio Nv.2)", "AVATAR PERFIL", Color(0xFF00E5FF)),
+    ShopAvatarEntry("⚡", "Alto Voltaje", "Energía eléctrica (Rio Nv.3)", "AVATAR PERFIL", Color(0xFFFFD600)),
+    ShopAvatarEntry("🦊", "Zorro Nocturno", "Ágil e intenso (Rio Nv.4)", "AVATAR PERFIL", Color(0xFFFF6D00)),
+    ShopAvatarEntry("🚀", "Viajero Espacial", "Ritmo cósmico (Rio Nv.5)", "AVATAR PERFIL", Color(0xFF448AFF)),
+    ShopAvatarEntry("🦦", "Nutria River", "Emblema Guardián (Rio Nv.6)", "AVATAR PERFIL", Color(0xFF00B4DB)),
+    ShopAvatarEntry("🐱", "Gato Chill", "Modo relajado (Rio Nv.7)", "AVATAR PERFIL", Color(0xFFFF80AB)),
+    ShopAvatarEntry("🎛️", "Maestro Compás", "Consola de estudio (Rio Nv.8)", "AVATAR PERFIL", Color(0xFF00E676)),
+    ShopAvatarEntry("👾", "Pixel Arcade", "Espíritu retro 8-bit (Rio Nv.9)", "AVATAR PERFIL", Color(0xFF1DE9B6)),
+    ShopAvatarEntry("✨", "Virtuoso Estelar", "Destellos cósmicos (Rio Nv.10)", "AVATAR PERFIL", Color(0xFFFFD54F)),
+    ShopAvatarEntry("🎮", "Jugador Retro", "Mando gamer clásico (Rio Nv.11)", "AVATAR PERFIL", Color(0xFFE040FB)),
+    ShopAvatarEntry("🔥", "Fuego Total", "Playlists encendidas (Rio Nv.12)", "AVATAR PERFIL", Color(0xFFFF5252)),
+    ShopAvatarEntry("👑", "Corona Real", "Realeza musical (Rio Nv.14)", "AVATAR PERFIL", Color(0xFFFFD54F)),
+    ShopAvatarEntry("🦝", "MichX Verde", "Insignia Leyenda (Rio Nv.15)", "AVATAR PERFIL", Color(0xFF76FF03))
 )
 
 data class ShopRewardEntry(
@@ -233,17 +279,31 @@ val SHOP_REWARD_ITEMS = listOf(
         icon = Icons.Default.AccountCircle,
         accentColor = Color(0xFFE040FB)
     ),
+    ShopRewardEntry(
+        title = "Clima en Barra Superior 🌤️",
+        description = "Reemplaza la hora por el clima en vivo (Rio Nv. 13). Cámbialo en Ajustes > Personalización > Barra superior y clima",
+        badge = "RIO NV. 13",
+        icon = Icons.Default.AutoAwesome,
+        accentColor = Color(0xFF38BDF8)
+    ),
+    ShopRewardEntry(
+        title = "Estado de Red en Barra Superior 📡",
+        description = "Muestra tu estado de red en la barra superior (Rio Nv. 18). Cámbialo en Ajustes > Personalización > Barra superior y clima",
+        badge = "RIO NV. 18",
+        icon = Icons.Default.AutoAwesome,
+        accentColor = Color(0xFF00E5FF)
+    ),
     ShopRewardEntry("Insignia Melómano Navideño 🎄", "Escucha más de 1 hora de música en Diciembre", "LOGRO ESPECIAL", Icons.Default.Park, Color(0xFFFF5252)),
     ShopRewardEntry("Coleccionista de Temas 🎨", "Desbloquea 3 temas en la tienda", "RECOMPENSA", Icons.Default.Palette, Color(0xFF00E5FF)),
     ShopRewardEntry("Perfiles de Ecualizador Pro 🎛️", "Perfiles exclusivos calibrados para audífonos", "EXCLUSIVO", Icons.Default.Album, Color(0xFFFFD54F))
 )
 
-private const val TAB_RECOMMENDED = 0
+const val RIO_SHOP_TAB_RECOMMENDED = 0
+private const val TAB_RECOMMENDED = RIO_SHOP_TAB_RECOMMENDED
 private const val TAB_THEMES = 1
 private const val TAB_VINYLS = 2
 private const val TAB_APP_ICONS = 3
 private const val TAB_AVATARS = 4
-private const val TAB_REWARDS = 5
 
 @DrawableRes
 private fun themeLogoRes(theme: PlayerThemeOption): Int? = when {
@@ -256,6 +316,7 @@ private fun themeLogoRes(theme: PlayerThemeOption): Int? = when {
     theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
     theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
     theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+    theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
     theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
     else -> null
 }
@@ -269,18 +330,113 @@ private fun themeLogoRes(theme: PlayerThemeOption): Int? = when {
 fun RioShopScreen(
     currentTheme: PlayerThemeOption,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    statsSnapshot: ListeningStatsSnapshot = ListeningStatsSnapshot(),
+    playlistsCount: Int = 0,
+    favoritesCount: Int = 0,
+    initialTab: Int = RIO_SHOP_TAB_RECOMMENDED,
+    onApplyTheme: (PlayerThemeOption) -> Unit = {},
+    onOpenAchievementsScreen: (Int) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val customization = currentTheme.getCustomization()
+    remember(context) {
+        RioAchievementsManager.ensureLoaded(context)
+        AppThemeIconManager.ensurePinnedIconLoaded(context)
+        true
+    }
+    val achievementsState by RioAchievementsManager.state.collectAsState()
+    val pinnedIcon by AppThemeIconManager.pinnedIconState.collectAsState()
+    val liveLyricsCount by LyricsStore.customLyricsCount.collectAsState()
+    LaunchedEffect(context) {
+        RioAchievementsManager.ensureLoaded(context)
+        AppThemeIconManager.ensurePinnedIconLoaded(context)
+        LyricsStore.getCustomLyricsSavedCount(context)
+    }
+    val stateStore = remember(context) { com.example.rio_player.data.PlaybackStateStore(context) }
+    val customLyricsCount = maxOf(liveLyricsCount, remember(context, achievementsState) {
+        LyricsStore.getCustomLyricsSavedCount(context)
+    })
+    val downloadedSongsCount = remember(context, achievementsState) {
+        com.example.rio_player.data.DownloaderTasteProfileStore.getInstance(context).getDownloadedTrackCount()
+    }
+    val hasIncreasedSpeed = remember(context, achievementsState) { stateStore.hasIncreasedPlaybackSpeed() }
+    val hasDecreasedSpeed = remember(context, achievementsState) { stateStore.hasDecreasedPlaybackSpeed() }
+    val liveSharedSong by com.example.rio_player.data.PlaybackStateStore.sharedSongFlow.collectAsState()
+    val hasSharedSong = liveSharedSong || remember(context, achievementsState) { stateStore.hasSharedSong() }
+    val livePlayedTopSongOnDec31 by com.example.rio_player.data.PlaybackStateStore.playedTopSongOnDec31Flow.collectAsState()
+    val hasPlayedTopSongOnDec31 = livePlayedTopSongOnDec31 || remember(context, achievementsState) { stateStore.hasPlayedTopSongOnDec31() }
+    val liveReportedBug by com.example.rio_player.data.PlaybackStateStore.reportedBugFlow.collectAsState()
+    val hasReportedBug = liveReportedBug || remember(context, achievementsState) { stateStore.hasReportedBug() }
+    val liveFoundPirateToken by com.example.rio_player.data.PlaybackStateStore.pirateTokenFoundFlow.collectAsState()
+    val hasFoundPirateToken = liveFoundPirateToken || remember(context, achievementsState) { stateStore.hasFoundPirateToken() }
+    val liveOpenedWrapped by com.example.rio_player.data.PlaybackStateStore.wrappedOpenedFlow.collectAsState()
+    val hasOpenedWrapped = liveOpenedWrapped || remember(context, achievementsState) { stateStore.hasOpenedWrapped() }
+    val livePausedAtTwelve by com.example.rio_player.data.PlaybackStateStore.pausedAtTwelveFlow.collectAsState()
+    val hasPausedAtTwelve = livePausedAtTwelve || remember(context, achievementsState) { stateStore.hasPausedAtTwelve() }
+    val liveListenedFinalHours by com.example.rio_player.data.PlaybackStateStore.finalHoursListenedFlow.collectAsState()
+    val hasListenedFinalHours = liveListenedFinalHours || remember(context, achievementsState) { stateStore.hasListenedFinalHours() }
+    val liveWatchedAd by com.example.rio_player.data.PlaybackStateStore.adWatchedFlow.collectAsState()
+    val hasWatchedAd = liveWatchedAd || remember(context, achievementsState) { stateStore.hasWatchedAd() }
+    val liveUnlockedMysteryMode by com.example.rio_player.data.PlaybackStateStore.mysteryModeUnlockedFlow.collectAsState()
+    val hasUnlockedMysteryMode = liveUnlockedMysteryMode || remember(context, achievementsState) { stateStore.hasUnlockedMysteryMode() }
+    val liveUsedMysteryInPlaylistOrFolder by com.example.rio_player.data.PlaybackStateStore.usedMysteryInPlaylistOrFolderFlow.collectAsState()
+    val hasUsedMysteryInPlaylistOrFolder = liveUsedMysteryInPlaylistOrFolder || remember(context, achievementsState) { stateStore.hasUsedMysteryInPlaylistOrFolder() }
+    val liveChangedUsername by com.example.rio_player.data.PlaybackStateStore.usernameChangedFlow.collectAsState()
+    val hasChangedUsername = liveChangedUsername || remember(context, achievementsState) { stateStore.hasChangedUsername() }
+    val liveListenedMexicoIndependence by com.example.rio_player.data.PlaybackStateStore.mexicoIndependenceListenedFlow.collectAsState()
+    val hasListenedMexicoIndependence = liveListenedMexicoIndependence || remember(context, achievementsState) { stateStore.hasListenedMexicoIndependence() }
+    val liveShakenToChangeSong by com.example.rio_player.data.PlaybackStateStore.shakenToChangeSongFlow.collectAsState()
+    val hasShakenToChangeSong = liveShakenToChangeSong || remember(context, achievementsState) { stateStore.hasShakenToChangeSong() }
+    val liveSearchedOnlyF by com.example.rio_player.data.PlaybackStateStore.searchedOnlyFFlow.collectAsState()
+    val hasSearchedOnlyF = liveSearchedOnlyF || remember(context, achievementsState) { stateStore.hasSearchedOnlyF() }
+    val liveCheckedUpdateUpToDate by com.example.rio_player.data.PlaybackStateStore.checkedUpdateUpToDateFlow.collectAsState()
+    val hasCheckedUpdateUpToDate = liveCheckedUpdateUpToDate || remember(context, achievementsState) { stateStore.hasCheckedUpdateUpToDate() }
+    val achievementProgressList = remember(statsSnapshot, playlistsCount, favoritesCount, customLyricsCount, downloadedSongsCount, hasIncreasedSpeed, hasDecreasedSpeed, hasSharedSong, hasPlayedTopSongOnDec31, hasReportedBug, hasFoundPirateToken, hasOpenedWrapped, hasPausedAtTwelve, hasListenedFinalHours, hasWatchedAd, hasUnlockedMysteryMode, hasUsedMysteryInPlaylistOrFolder, hasChangedUsername, hasListenedMexicoIndependence, hasShakenToChangeSong, hasSearchedOnlyF, hasCheckedUpdateUpToDate, achievementsState) {
+        RioAchievementsManager.evaluateAll(
+            snapshot = statsSnapshot,
+            playlistsCount = playlistsCount,
+            customLyricsCount = customLyricsCount,
+            state = achievementsState,
+            favoritesCount = favoritesCount,
+            downloadedSongsCount = downloadedSongsCount,
+            hasIncreasedSpeed = hasIncreasedSpeed,
+            hasDecreasedSpeed = hasDecreasedSpeed,
+            hasSharedSong = hasSharedSong,
+            hasPlayedTopSongOnDec31 = hasPlayedTopSongOnDec31,
+            hasReportedBug = hasReportedBug,
+            hasFoundPirateToken = hasFoundPirateToken,
+            hasOpenedWrapped = hasOpenedWrapped,
+            hasPausedAtTwelve = hasPausedAtTwelve,
+            hasListenedFinalHours = hasListenedFinalHours,
+            hasWatchedAd = hasWatchedAd,
+            hasUnlockedMysteryMode = hasUnlockedMysteryMode,
+            hasUsedMysteryInPlaylistOrFolder = hasUsedMysteryInPlaylistOrFolder,
+            hasChangedUsername = hasChangedUsername,
+            hasListenedMexicoIndependence = hasListenedMexicoIndependence,
+            hasShakenToChangeSong = hasShakenToChangeSong,
+            hasSearchedOnlyF = hasSearchedOnlyF,
+            hasCheckedUpdateUpToDate = hasCheckedUpdateUpToDate
+        )
+    }
+    val claimableCount = remember(achievementProgressList) {
+        achievementProgressList.count { it.isClaimableNow }
+    }
+    val rpgProgress = remember(achievementsState.claimedBonusXp) {
+        RioAchievementsManager.computeRpgProgress(
+            claimedBonusXp = achievementsState.claimedBonusXp
+        )
+    }
+    val pinnedAppIconId = pinnedIcon?.name
     val adThemes = remember { PlayerThemeOption.entries.filter { it.requiresAds } }
     val featuredThemes = remember(adThemes) { adThemes.take(5) }
     val featuredIcons = remember {
         listOf(
+            SHOP_APP_ICON_ITEMS[1], // Nutria River (Nivel 5 RPG!)
+            SHOP_APP_ICON_ITEMS[4], // Mapache Neón Verde (Nivel 10 Especial!)
             SHOP_APP_ICON_ITEMS[0], // Nutria Azul Neón
             SHOP_APP_ICON_ITEMS[2], // Riolu Aura
             SHOP_APP_ICON_ITEMS[5], // Mapache Neón Púrpura
-            SHOP_APP_ICON_ITEMS[8], // Panda Rojo Rosa
-            SHOP_APP_ICON_ITEMS[3], // Zorro Flame
             SHOP_APP_ICON_ITEMS[9]  // AngX Deltarune
         )
     }
@@ -296,19 +452,135 @@ fun RioShopScreen(
     val iconRows = remember { SHOP_APP_ICON_ITEMS.chunked(2) }
     val avatarRows = remember { SHOP_AVATAR_ITEMS.chunked(2) }
 
-    var selectedTab by remember { mutableIntStateOf(TAB_RECOMMENDED) }
+    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(TAB_RECOMMENDED, TAB_AVATARS)) }
+    val tabRowScrollState = rememberScrollState()
+    LaunchedEffect(initialTab) {
+        selectedTab = initialTab.coerceIn(TAB_RECOMMENDED, TAB_AVATARS)
+    }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val isTempAdminUnlocked = remember { stateStore.isTempAdminThemesUnlocked() }
+    val isTempAdminIconsUnlocked = remember { stateStore.isTempAdminIconsUnlocked() }
+    var activeIconCelebration by remember { androidx.compose.runtime.mutableStateOf<RewardCelebrationEvent?>(null) }
 
-    val showComingSoon: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
-        { itemName ->
+    val unlockedAdThemes by PlaybackStateStore.unlockedAdThemesFlow.collectAsState()
+    val themeAdProgressMap by PlaybackStateStore.themeAdProgressFlow.collectAsState()
+    val unlockedAdIcons by PlaybackStateStore.unlockedAdIconsFlow.collectAsState()
+    val isAdReady by RewardedAdManager.isAdReady.collectAsState()
+    val isAdLoading by RewardedAdManager.isLoading.collectAsState()
+
+    LaunchedEffect(context, adThemes) {
+        stateStore.getUnlockedAdThemes()
+        stateStore.getThemeAdProgressMap(adThemes.map { it.name })
+        stateStore.getUnlockedAdIcons()
+        RewardedAdManager.preload(context)
+    }
+
+    val showSnackbarMessage: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
+        { msg ->
             coroutineScope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(
-                    message = "🔒 \"$itemName\" llegará próximamente a Rio Shop",
+                    message = msg,
                     duration = SnackbarDuration.Short
                 )
+            }
+        }
+    }
+
+    val showComingSoon: (String) -> Unit = remember(showSnackbarMessage) {
+        { itemName ->
+            showSnackbarMessage("🔒 \"$itemName\" llegará próximamente a Rio Shop")
+        }
+    }
+
+    val handleAdThemeClick: (PlayerThemeOption) -> Unit = { adTheme ->
+        val isUnlocked = unlockedAdThemes.contains(adTheme.name) || isTempAdminUnlocked
+        if (isUnlocked) {
+            if (currentTheme == adTheme) {
+                showSnackbarMessage("✅ Ya tienes aplicado el tema ${adTheme.title}")
+            } else {
+                onApplyTheme(adTheme)
+            }
+        } else {
+            val activity = context.findActivity()
+            if (activity == null) {
+                showSnackbarMessage("⚠️ No se pudo abrir el anuncio en este momento.")
+            } else {
+                if (!isAdReady) {
+                    showSnackbarMessage("⏳ Cargando anuncio recompensado...")
+                }
+                RewardedAdManager.showRewardedAd(
+                    activity = activity,
+                    onRewardEarned = {
+                        val newCount = stateStore.recordThemeAdWatched(adTheme.name)
+                        if (newCount >= PlaybackStateStore.ADS_REQUIRED_FOR_THEME) {
+                            activeIconCelebration = RewardCelebrationFactory.forAdThemeUnlocked(adTheme)
+                        } else {
+                            val remaining = PlaybackStateStore.ADS_REQUIRED_FOR_THEME - newCount
+                            showSnackbarMessage("🎬 Progreso: $newCount/${PlaybackStateStore.ADS_REQUIRED_FOR_THEME} anuncios para ${adTheme.title} (faltan $remaining)")
+                        }
+                    },
+                    onDismissedWithoutReward = {
+                        showSnackbarMessage("⚠️ Debes ver el anuncio completo para sumar progreso.")
+                    },
+                    onError = { errorMsg ->
+                        showSnackbarMessage("⚠️ $errorMsg")
+                    }
+                )
+            }
+        }
+    }
+
+    val handleAppIconClick: (ShopAppIconEntry) -> Unit = { appIcon ->
+        val pinnedOpt = appIcon.pinnedOption
+        if (pinnedOpt == null) {
+            showComingSoon(appIcon.name)
+        } else if (appIcon.requiresAds) {
+            val isUnlocked = unlockedAdIcons.contains(pinnedOpt.name) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+            if (!isUnlocked) {
+                val activity = context.findActivity()
+                if (activity == null) {
+                    showSnackbarMessage("⚠️ No se pudo abrir el anuncio en este momento.")
+                } else {
+                    if (!isAdReady) {
+                        showSnackbarMessage("⏳ Cargando anuncio recompensado...")
+                    }
+                    RewardedAdManager.showRewardedAd(
+                        activity = activity,
+                        onRewardEarned = {
+                            stateStore.unlockAdIcon(pinnedOpt.name)
+                            AppThemeIconManager.applyCustomPinnedIcon(context, pinnedOpt, currentTheme)
+                            activeIconCelebration = RewardCelebrationFactory.forPinnedIconEquipped(pinnedOpt)
+                        },
+                        onDismissedWithoutReward = {
+                            showSnackbarMessage("⚠️ Debes ver el anuncio completo para desbloquear ${appIcon.name}.")
+                        },
+                        onError = { errorMsg ->
+                            showSnackbarMessage("⚠️ $errorMsg")
+                        }
+                    )
+                }
+            } else if (pinnedAppIconId == pinnedOpt.name) {
+                AppThemeIconManager.applyCustomPinnedIcon(context, null, currentTheme)
+                showSnackbarMessage("🔄 Ícono y vinilos restaurados al automático según tu tema actual")
+            } else {
+                AppThemeIconManager.applyCustomPinnedIcon(context, pinnedOpt, currentTheme)
+                activeIconCelebration = RewardCelebrationFactory.forPinnedIconEquipped(pinnedOpt)
+            }
+        } else {
+            val isUnlocked = (rpgProgress.level >= pinnedOpt.requiredLevel) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+            if (!isUnlocked) {
+                val targetTier = RIO_RPG_LEVEL_TIERS.firstOrNull { it.level == pinnedOpt.requiredLevel }
+                val xpMissing = ((targetTier?.requiredTotalXp ?: 700L) - rpgProgress.totalXp).coerceAtLeast(0L)
+                showSnackbarMessage("🔒 Alcanza el Nivel ${pinnedOpt.requiredLevel} (te faltan $xpMissing XP) para desbloquear ${appIcon.name}")
+            } else if (pinnedAppIconId == pinnedOpt.name) {
+                AppThemeIconManager.applyCustomPinnedIcon(context, null, currentTheme)
+                showSnackbarMessage("🔄 Ícono y vinilos restaurados al automático según tu tema actual")
+            } else {
+                AppThemeIconManager.applyCustomPinnedIcon(context, pinnedOpt, currentTheme)
+                activeIconCelebration = RewardCelebrationFactory.forPinnedIconEquipped(pinnedOpt)
             }
         }
     }
@@ -317,9 +589,16 @@ fun RioShopScreen(
         listState.scrollToItem(0)
     }
 
-    Scaffold(
+    Surface(
         modifier = modifier.fillMaxSize(),
-        containerColor = currentTheme.surfaceColor,
+        color = currentTheme.surfaceColor.copy(alpha = 1f)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SpecialThemeBackgroundOverlay(theme = currentTheme)
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = currentTheme.surfaceColor.copy(alpha = 0.92f),
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState) { data ->
                 Snackbar(
@@ -388,8 +667,47 @@ fun RioShopScreen(
                         )
                     }
                 },
+                actions = {
+                    Surface(
+                        onClick = { onOpenAchievementsScreen(ACHIEVEMENTS_TAB_LEVELS) },
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFFFD54F).copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, Color(0xFFFFD54F).copy(alpha = 0.65f)),
+                        modifier = Modifier.padding(end = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(text = "⭐", fontSize = 13.sp)
+                            Text(
+                                text = "Rio Nv.${rpgProgress.level} • ${rpgProgress.totalPoints} RP",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = customization.fontFamily
+                                ),
+                                color = Color(0xFFFFD54F)
+                            )
+                            if (claimableCount > 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFFF5252)
+                                ) {
+                                    Text(
+                                        text = "$claimableCount",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = currentTheme.surfaceColor
+                    containerColor = currentTheme.cardContainerColor.copy(alpha = 0.96f)
                 )
             )
         }
@@ -399,14 +717,12 @@ fun RioShopScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            SpecialThemeBackgroundOverlay(theme = currentTheme)
-
             Column(modifier = Modifier.fillMaxSize()) {
                 // Horizontally scrollable category pill bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        .horizontalScroll(tabRowScrollState)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -424,13 +740,6 @@ fun RioShopScreen(
                         onClick = { selectedTab = TAB_THEMES }
                     )
                     ShopCategoryChip(
-                        label = "Vinilos 💿",
-                        count = SHOP_VINYL_ITEMS.size,
-                        isSelected = selectedTab == TAB_VINYLS,
-                        theme = currentTheme,
-                        onClick = { selectedTab = TAB_VINYLS }
-                    )
-                    ShopCategoryChip(
                         label = "Íconos 📱",
                         count = SHOP_APP_ICON_ITEMS.size,
                         isSelected = selectedTab == TAB_APP_ICONS,
@@ -443,13 +752,6 @@ fun RioShopScreen(
                         isSelected = selectedTab == TAB_AVATARS,
                         theme = currentTheme,
                         onClick = { selectedTab = TAB_AVATARS }
-                    )
-                    ShopCategoryChip(
-                        label = "Premios 🎖️",
-                        count = SHOP_REWARD_ITEMS.size,
-                        isSelected = selectedTab == TAB_REWARDS,
-                        theme = currentTheme,
-                        onClick = { selectedTab = TAB_REWARDS }
                     )
                 }
 
@@ -466,7 +768,7 @@ fun RioShopScreen(
                                 ShopHeroSpotlightBanner(
                                     currentTheme = currentTheme,
                                     onExploreThemes = { selectedTab = TAB_THEMES },
-                                    onExploreRewards = { selectedTab = TAB_REWARDS }
+                                    onExploreRewards = { onOpenAchievementsScreen(ACHIEVEMENTS_TAB_QUESTS) }
                                 )
                             }
 
@@ -496,10 +798,15 @@ fun RioShopScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(featuredThemes, key = { it.name }) { adTheme ->
+                                        val watchedAds = themeAdProgressMap[adTheme.name] ?: 0
+                                        val isUnlocked = unlockedAdThemes.contains(adTheme.name) || isTempAdminUnlocked
                                         FeaturedThemeShowcaseCard(
                                             theme = adTheme,
                                             currentTheme = currentTheme,
-                                            onClick = { showComingSoon(adTheme.title) }
+                                            watchedAds = watchedAds,
+                                            isUnlocked = isUnlocked,
+                                            isCurrentTheme = currentTheme == adTheme,
+                                            onClick = { handleAdThemeClick(adTheme) }
                                         )
                                     }
                                 }
@@ -519,53 +826,75 @@ fun RioShopScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(featuredIcons, key = { it.name }) { appIcon ->
+                                        val pinnedOpt = appIcon.pinnedOption
+                                        val isUnlocked = pinnedOpt != null && (
+                                            if (appIcon.requiresAds) {
+                                                unlockedAdIcons.contains(pinnedOpt.name) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+                                            } else {
+                                                (rpgProgress.level >= pinnedOpt.requiredLevel) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+                                            }
+                                        )
+                                        val isPinnedActive = pinnedOpt != null && pinnedAppIconId == pinnedOpt.name
                                         FeaturedAppIconShowcaseCard(
                                             appIcon = appIcon,
                                             currentTheme = currentTheme,
-                                            onClick = { showComingSoon(appIcon.name) }
+                                            isLevelUnlocked = isUnlocked,
+                                            isPinnedActive = isPinnedActive,
+                                            onClick = { handleAppIconClick(appIcon) }
                                         )
                                     }
                                 }
                             }
 
-                            // 5. Collector Vinyls Carousel
-                            item(key = "rec_vinyls_header") {
-                                ShopCarouselHeader(
-                                    title = "Vinilos de Colección 💿",
-                                    subtitle = "Discos giratorios con acabados holográficos y neón",
-                                    currentTheme = currentTheme,
-                                    onSeeAll = { selectedTab = TAB_VINYLS }
-                                )
-                            }
-                            item(key = "rec_vinyls_carousel") {
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            // 6. Direct Shortcut Banner to Standalone Niveles y Logros Window
+                            item(key = "rec_achievements_shortcut") {
+                                Surface(
+                                    onClick = { onOpenAchievementsScreen(ACHIEVEMENTS_TAB_QUESTS) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = currentTheme.cardContainerColor.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.2.dp, Color(0xFFFFD54F).copy(alpha = 0.65f)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(featuredVinyls, key = { it.name }) { vinyl ->
-                                        FeaturedVinylShowcaseCard(
-                                            vinyl = vinyl,
-                                            currentTheme = currentTheme,
-                                            onClick = { showComingSoon(vinyl.name) }
-                                        )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(text = "🏆", fontSize = 26.sp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Rio Niveles y Logros (Rio Nv.${rpgProgress.level})",
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFamily = customization.fontFamily
+                                                ),
+                                                color = Color(0xFFFFD54F)
+                                            )
+                                            Text(
+                                                text = "Abre la ventana de Logros para subir a Nv.5 (Nutria River 🦦) y Nv.10 (Retro 64-Bit 🎮 + MichX Verde 🦝)",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                                                color = currentTheme.textColorSecondary
+                                            )
+                                        }
+                                        if (claimableCount > 0) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color(0xFFFF3D57),
+                                                border = BorderStroke(1.dp, Color(0xFFFFD54F))
+                                            ) {
+                                                Text(
+                                                    text = "$claimableCount",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                            }
-
-                            // 6. Featured Rewards & Perks
-                            item(key = "rec_rewards_header") {
-                                ShopCarouselHeader(
-                                    title = "Mejoras y Premios 🎖️",
-                                    subtitle = "Personalización avanzada y logros especiales",
-                                    currentTheme = currentTheme,
-                                    onSeeAll = { selectedTab = TAB_REWARDS }
-                                )
-                            }
-                            items(SHOP_REWARD_ITEMS.take(2), key = { "rec_${it.title}" }) { reward ->
-                                ShopRewardItemCard(
-                                    reward = reward,
-                                    currentTheme = currentTheme,
-                                    onClick = { showComingSoon(reward.title) }
-                                )
                             }
                         }
 
@@ -573,16 +902,22 @@ fun RioShopScreen(
                             item(key = "themes_banner") {
                                 ShopSectionBanner(
                                     title = "Temas del Reproductor 🎨",
-                                    subtitle = "${adThemes.size} temas desbloqueables viendo anuncios • Próximamente",
+                                    subtitle = "${adThemes.size} temas desbloqueables viendo ${PlaybackStateStore.ADS_REQUIRED_FOR_THEME} anuncios cada uno 🎬" +
+                                        if (isAdLoading && !isAdReady) " • Cargando anuncios..." else "",
                                     accentColor = currentTheme.primaryColor,
                                     currentTheme = currentTheme
                                 )
                             }
                             items(adThemes, key = { it.name }) { adTheme ->
+                                val watchedAds = themeAdProgressMap[adTheme.name] ?: 0
+                                val isUnlocked = unlockedAdThemes.contains(adTheme.name) || isTempAdminUnlocked
                                 ShopThemeItemCard(
                                     theme = adTheme,
                                     currentTheme = currentTheme,
-                                    onClick = { showComingSoon(adTheme.title) }
+                                    watchedAds = watchedAds,
+                                    isUnlocked = isUnlocked,
+                                    isCurrentTheme = currentTheme == adTheme,
+                                    onClick = { handleAdThemeClick(adTheme) }
                                 )
                             }
                         }
@@ -608,11 +943,61 @@ fun RioShopScreen(
                         TAB_APP_ICONS -> {
                             item(key = "icons_banner") {
                                 ShopSectionBanner(
-                                    title = "Íconos de Aplicación 📱",
-                                    subtitle = "${SHOP_APP_ICON_ITEMS.size} íconos del lanzador desbloqueables con anuncio • Próximamente",
-                                    accentColor = Color(0xFF29B6F6),
+                                    title = "Íconos de Aplicación y Vinilos 📱",
+                                    subtitle = "1 anuncio por ícono 🎬 • Nv.5 Nutria River y Nv.15 Mapache Verde por RPG • Se mantienen fijos al cambiar tema",
+                                    accentColor = Color(0xFFFF8A3D),
                                     currentTheme = currentTheme
                                 )
+                            }
+                            if (pinnedAppIconId != null) {
+                                val activePinned = PinnedAppIconOption.entries.firstOrNull { it.name == pinnedAppIconId }
+                                item(key = "pinned_icon_active_banner") {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color(0xFF2E7D32).copy(alpha = 0.2f),
+                                        border = BorderStroke(1.2.dp, Color(0xFF66BB6A).copy(alpha = 0.7f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Ícono predefinido: ${activePinned?.displayName ?: pinnedAppIconId}",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontFamily = customization.fontFamily
+                                                    ),
+                                                    color = currentTheme.textColorPrimary
+                                                )
+                                                Text(
+                                                    text = "Se conserva al cambiar de tema y aparece en los vinilos",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                                                    color = currentTheme.textColorSecondary
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    AppThemeIconManager.applyCustomPinnedIcon(context, null, currentTheme)
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                                        snackbarHostState.showSnackbar(
+                                                            message = "🔄 Ícono y vinilos devueltos a modo automático",
+                                                            duration = SnackbarDuration.Short
+                                                        )
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Text("Automático", fontSize = 11.sp, fontFamily = customization.fontFamily)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             items(iconRows, key = { row -> row.joinToString("|") { it.name } }) { pair ->
                                 Row(
@@ -620,10 +1005,21 @@ fun RioShopScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     pair.forEach { appIcon ->
+                                        val pinnedOpt = appIcon.pinnedOption
+                                        val isUnlocked = pinnedOpt != null && (
+                                            if (appIcon.requiresAds) {
+                                                unlockedAdIcons.contains(pinnedOpt.name) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+                                            } else {
+                                                (rpgProgress.level >= pinnedOpt.requiredLevel) || isTempAdminUnlocked || isTempAdminIconsUnlocked
+                                            }
+                                        )
+                                        val isPinnedActive = pinnedOpt != null && pinnedAppIconId == pinnedOpt.name
                                         ShopAppIconGridCard(
                                             appIcon = appIcon,
                                             currentTheme = currentTheme,
-                                            onClick = { showComingSoon(appIcon.name) },
+                                            isLevelUnlocked = isUnlocked,
+                                            isPinnedActive = isPinnedActive,
+                                            onClick = { handleAppIconClick(appIcon) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -638,7 +1034,7 @@ fun RioShopScreen(
                             item(key = "avatars_banner") {
                                 ShopSectionBanner(
                                     title = "Avatares de Perfil 👤",
-                                    subtitle = "${SHOP_AVATAR_ITEMS.size} avatares rápidos desbloqueables con anuncio • Próximamente",
+                                    subtitle = "${SHOP_AVATAR_ITEMS.size} avatares rápidos desbloqueables al subir de Rio Nivel 👤",
                                     accentColor = Color(0xFFE040FB),
                                     currentTheme = currentTheme
                                 )
@@ -649,10 +1045,28 @@ fun RioShopScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     pair.forEach { avatar ->
+                                        val isUnlocked = (rpgProgress.level >= avatar.requiredLevel) || isTempAdminUnlocked || isTempAdminIconsUnlocked
                                         ShopAvatarGridCard(
                                             avatar = avatar,
                                             currentTheme = currentTheme,
-                                            onClick = { showComingSoon(avatar.name) },
+                                            currentRpgLevel = rpgProgress.level,
+                                            isTempAdminUnlocked = isTempAdminUnlocked,
+                                            onClick = {
+                                                if (isUnlocked) {
+                                                    val profileManager = UserProfileManager(context)
+                                                    profileManager.saveUserAvatar(avatar.emoji)
+                                                    profileManager.saveUserAvatarUri(null)
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                                        snackbarHostState.showSnackbar("✅ Avatar \"${avatar.name}\" (${avatar.emoji}) equipado")
+                                                    }
+                                                } else {
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                                        snackbarHostState.showSnackbar("🔒 Alcanza el Rio Nivel ${avatar.requiredLevel} para desbloquear a ${avatar.name} (${avatar.emoji})")
+                                                    }
+                                                }
+                                            },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -662,29 +1076,23 @@ fun RioShopScreen(
                                 }
                             }
                         }
-
-                        TAB_REWARDS -> {
-                            item(key = "rewards_banner") {
-                                ShopSectionBanner(
-                                    title = "Premios y Mejoras 🎖️",
-                                    subtitle = "Funciones exclusivas, avatares personalizados y logros • Próximamente",
-                                    accentColor = Color(0xFFFFD54F),
-                                    currentTheme = currentTheme
-                                )
-                            }
-                            items(SHOP_REWARD_ITEMS, key = { it.title }) { reward ->
-                                ShopRewardItemCard(
-                                    reward = reward,
-                                    currentTheme = currentTheme,
-                                    onClick = { showComingSoon(reward.title) }
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
+        }
+
+        RewardUnlockCelebrationOverlay(
+            event = activeIconCelebration,
+            currentTheme = currentTheme,
+            onApplyTheme = onApplyTheme,
+            onEquipPinnedIcon = { iconOpt ->
+                AppThemeIconManager.applyCustomPinnedIcon(context, iconOpt, currentTheme)
+            },
+            onDismiss = { activeIconCelebration = null }
+        )
     }
+}
 }
 
 // =========================================================================
@@ -980,15 +1388,6 @@ private fun ShopCatalogSummaryRow(
             modifier = Modifier.weight(1f)
         )
         CatalogStatTile(
-            emoji = "💿",
-            count = vinylCount,
-            label = "Vinilos",
-            accent = Color(0xFF00E5FF),
-            currentTheme = currentTheme,
-            onClick = { onSelectTab(TAB_VINYLS) },
-            modifier = Modifier.weight(1f)
-        )
-        CatalogStatTile(
             emoji = "📱",
             count = iconCount,
             label = "Íconos",
@@ -1170,6 +1569,9 @@ private fun ShopSectionBanner(
 private fun FeaturedThemeShowcaseCard(
     theme: PlayerThemeOption,
     currentTheme: PlayerThemeOption,
+    watchedAds: Int = 0,
+    isUnlocked: Boolean = false,
+    isCurrentTheme: Boolean = false,
     onClick: () -> Unit
 ) {
     val customization = currentTheme.getCustomization()
@@ -1253,11 +1655,34 @@ private fun FeaturedThemeShowcaseCard(
                     }
                 }
 
-                LockedComingSoonPill(
-                    accentColor = theme.primaryColor,
-                    currentTheme = currentTheme,
-                    compact = true
-                )
+                Surface(
+                    color = when {
+                        isCurrentTheme -> Color(0xFF2E7D32).copy(alpha = 0.85f)
+                        isUnlocked -> theme.primaryColor.copy(alpha = 0.88f)
+                        else -> Color.Black.copy(alpha = 0.48f)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isCurrentTheme) Color(0xFF69F0AE) else theme.primaryColor.copy(alpha = 0.65f)
+                    )
+                ) {
+                    Text(
+                        text = when {
+                            isCurrentTheme -> "En uso ✅"
+                            isUnlocked -> "Aplicar 🎨"
+                            else -> "🎬 $watchedAds/${PlaybackStateStore.ADS_REQUIRED_FOR_THEME} anuncios"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = if (isUnlocked && !isCurrentTheme && theme.primaryColor.luminance() > 0.55f) Color.Black else Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }
@@ -1267,7 +1692,9 @@ private fun FeaturedThemeShowcaseCard(
 private fun FeaturedAppIconShowcaseCard(
     appIcon: ShopAppIconEntry,
     currentTheme: PlayerThemeOption,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    isLevelUnlocked: Boolean = false,
+    isPinnedActive: Boolean = false
 ) {
     val customization = currentTheme.getCustomization()
     val cardBrush = remember(appIcon.accentColor, currentTheme) {
@@ -1337,11 +1764,39 @@ private fun FeaturedAppIconShowcaseCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            LockedComingSoonPill(
-                accentColor = appIcon.accentColor,
-                currentTheme = currentTheme,
-                compact = true
-            )
+            if (appIcon.pinnedOption != null) {
+                Surface(
+                    color = when {
+                        isPinnedActive -> Color(0xFF2E7D32).copy(alpha = 0.85f)
+                        isLevelUnlocked -> Color(0xFFFF6D00).copy(alpha = 0.88f)
+                        else -> Color.Black.copy(alpha = 0.48f)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, if (isPinnedActive) Color(0xFF69F0AE) else appIcon.accentColor.copy(alpha = 0.65f))
+                ) {
+                    Text(
+                        text = when {
+                            isPinnedActive -> "Activo ✅"
+                            isLevelUnlocked -> "Equipar ✨"
+                            appIcon.requiresAds -> "🎬 1 anuncio"
+                            else -> "🔒 Nivel ${appIcon.pinnedOption.requiredLevel}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            } else {
+                LockedComingSoonPill(
+                    accentColor = appIcon.accentColor,
+                    currentTheme = currentTheme,
+                    compact = true
+                )
+            }
         }
     }
 }
@@ -1472,6 +1927,9 @@ private fun MiniVinylDiscVisual(
 private fun ShopThemeItemCard(
     theme: PlayerThemeOption,
     currentTheme: PlayerThemeOption,
+    watchedAds: Int = 0,
+    isUnlocked: Boolean = false,
+    isCurrentTheme: Boolean = false,
     onClick: () -> Unit
 ) {
     val customization = theme.getCustomization()
@@ -1577,17 +2035,54 @@ private fun ShopThemeItemCard(
 
                 Spacer(modifier = Modifier.height(7.dp))
 
-                LockedComingSoonPill(
-                    accentColor = theme.primaryColor,
-                    currentTheme = currentTheme
-                )
+                if (!isUnlocked) {
+                    LinearProgressIndicator(
+                        progress = { (watchedAds.toFloat() / PlaybackStateStore.ADS_REQUIRED_FOR_THEME.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = theme.primaryColor,
+                        trackColor = currentTheme.surfaceColor.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                Surface(
+                    color = when {
+                        isCurrentTheme -> Color(0xFF2E7D32).copy(alpha = 0.85f)
+                        isUnlocked -> theme.primaryColor.copy(alpha = 0.9f)
+                        else -> Color.Black.copy(alpha = 0.48f)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isCurrentTheme) Color(0xFF69F0AE) else theme.primaryColor.copy(alpha = 0.65f)
+                    )
+                ) {
+                    Text(
+                        text = when {
+                            isCurrentTheme -> "Tema en uso ✅"
+                            isUnlocked -> "Desbloqueado • Aplicar tema 🎨"
+                            else -> "🎬 Ver anuncio ($watchedAds/${PlaybackStateStore.ADS_REQUIRED_FOR_THEME})"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = if (isUnlocked && !isCurrentTheme && theme.primaryColor.luminance() > 0.55f) Color.Black else Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ShopVinylItemCard(
+fun ShopVinylItemCard(
     vinyl: ShopVinylEntry,
     currentTheme: PlayerThemeOption,
     onClick: () -> Unit
@@ -1692,7 +2187,9 @@ private fun ShopAppIconGridCard(
     appIcon: ShopAppIconEntry,
     currentTheme: PlayerThemeOption,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLevelUnlocked: Boolean = false,
+    isPinnedActive: Boolean = false
 ) {
     val customization = currentTheme.getCustomization()
     val cardBrush = remember(appIcon.accentColor, currentTheme) {
@@ -1773,11 +2270,42 @@ private fun ShopAppIconGridCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            LockedComingSoonPill(
-                accentColor = appIcon.accentColor,
-                currentTheme = currentTheme,
-                compact = true
-            )
+            if (appIcon.pinnedOption != null) {
+                Surface(
+                    color = when {
+                        isPinnedActive -> Color(0xFF2E7D32).copy(alpha = 0.88f)
+                        isLevelUnlocked -> Color(0xFFFF6D00).copy(alpha = 0.9f)
+                        else -> Color.Black.copy(alpha = 0.52f)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isPinnedActive) Color(0xFF69F0AE) else appIcon.accentColor.copy(alpha = 0.7f)
+                    )
+                ) {
+                    Text(
+                        text = when {
+                            isPinnedActive -> "Ícono activo ✅"
+                            isLevelUnlocked -> "Usar ícono ✨"
+                            appIcon.requiresAds -> "🎬 Ver 1 anuncio"
+                            else -> "🔒 Nivel ${appIcon.pinnedOption.requiredLevel}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            } else {
+                LockedComingSoonPill(
+                    accentColor = appIcon.accentColor,
+                    currentTheme = currentTheme,
+                    compact = true
+                )
+            }
         }
     }
 }
@@ -1786,21 +2314,24 @@ private fun ShopAppIconGridCard(
 private fun ShopAvatarGridCard(
     avatar: ShopAvatarEntry,
     currentTheme: PlayerThemeOption,
+    currentRpgLevel: Int,
+    isTempAdminUnlocked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val customization = currentTheme.getCustomization()
-    val cardBrush = remember(avatar.accentColor, currentTheme) {
+    val isUnlocked = (currentRpgLevel >= avatar.requiredLevel) || isTempAdminUnlocked
+    val cardBrush = remember(avatar.accentColor, currentTheme, isUnlocked) {
         Brush.verticalGradient(
             listOf(
-                avatar.accentColor.copy(alpha = 0.16f),
+                avatar.accentColor.copy(alpha = if (isUnlocked) 0.22f else 0.08f),
                 currentTheme.cardContainerColor
             )
         )
     }
-    val orbBrush = remember(avatar.accentColor) {
+    val orbBrush = remember(avatar.accentColor, isUnlocked) {
         Brush.radialGradient(
-            listOf(avatar.accentColor.copy(alpha = 0.35f), Color(0xFF101018))
+            listOf(avatar.accentColor.copy(alpha = if (isUnlocked) 0.38f else 0.12f), Color(0xFF101018))
         )
     }
 
@@ -1809,7 +2340,10 @@ private fun ShopAvatarGridCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = currentTheme.cardContainerColor,
-        border = BorderStroke(1.25.dp, avatar.accentColor.copy(alpha = 0.5f))
+        border = BorderStroke(
+            1.25.dp,
+            if (isUnlocked) avatar.accentColor.copy(alpha = 0.6f) else currentTheme.textColorSecondary.copy(alpha = 0.2f)
+        )
     ) {
         Column(
             modifier = Modifier
@@ -1824,12 +2358,17 @@ private fun ShopAvatarGridCard(
                     .size(56.dp)
                     .clip(CircleShape)
                     .background(orbBrush)
-                    .border(1.5.dp, avatar.accentColor.copy(alpha = 0.8f), CircleShape),
+                    .border(
+                        1.5.dp,
+                        if (isUnlocked) avatar.accentColor.copy(alpha = 0.8f) else currentTheme.textColorSecondary.copy(alpha = 0.25f),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = avatar.emoji,
-                    fontSize = 27.sp
+                    fontSize = 27.sp,
+                    modifier = Modifier.graphicsLayer { alpha = if (isUnlocked) 1f else 0.42f }
                 )
             }
 
@@ -1839,7 +2378,7 @@ private fun ShopAvatarGridCard(
                     fontWeight = FontWeight.Bold,
                     fontFamily = customization.fontFamily
                 ),
-                color = currentTheme.textColorPrimary,
+                color = if (isUnlocked) currentTheme.textColorPrimary else currentTheme.textColorSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1856,11 +2395,24 @@ private fun ShopAvatarGridCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            LockedComingSoonPill(
-                accentColor = avatar.accentColor,
-                currentTheme = currentTheme,
-                compact = true
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (isUnlocked) avatar.accentColor.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.5f),
+                border = BorderStroke(
+                    1.dp,
+                    if (isUnlocked) avatar.accentColor else Color(0xFFFFD54F).copy(alpha = 0.7f)
+                )
+            ) {
+                Text(
+                    text = if (isUnlocked) "EQUIPAR 👤" else "NV. ${avatar.requiredLevel} 🔒",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = customization.fontFamily
+                    ),
+                    color = if (isUnlocked) avatar.accentColor else Color(0xFFFFD54F),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
     }
 }

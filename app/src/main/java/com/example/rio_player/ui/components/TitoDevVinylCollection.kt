@@ -469,7 +469,8 @@ fun TitoDevVinylEmblem(
                     }
             )
 
-            // Center label medallion with Pastel Pink Red Panda logo!
+            // Center label medallion with Pastel Pink Red Panda logo (or User's Pinned Icon!)
+            val pinnedIcon = rememberActivePinnedIcon()
             val labelFraction = 0.44f
             Box(
                 modifier = Modifier
@@ -479,7 +480,14 @@ fun TitoDevVinylEmblem(
                     .border(2.2.dp, centerLabelBorderBrush, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (isPixel8Bit && pixelPandaBitmap != null) {
+                if (pinnedIcon != null) {
+                    Image(
+                        painter = painterResource(id = pinnedIcon.iconDrawableRes),
+                        contentDescription = pinnedIcon.displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                    )
+                } else if (isPixel8Bit && pixelPandaBitmap != null) {
                     Image(
                         bitmap = pixelPandaBitmap,
                         contentDescription = "Panda Rojo 8-Bit Rosa",

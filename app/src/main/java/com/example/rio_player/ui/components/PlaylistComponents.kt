@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -201,6 +203,85 @@ private fun playlistSortShortLabel(mode: SongSortMode): String = when (mode) {
     SongSortMode.REVERSE_ALPHABETICAL -> "Z–A"
     SongSortMode.RANDOM_SHUFFLE -> "Azar"
     SongSortMode.MYSTERY -> "Misterio"
+}
+
+/**
+ * Reusable compact badge shown on any Playlist that contains at least 1 online track.
+ */
+@Composable
+fun OnlinePlaylistBadgePill(
+    theme: PlayerThemeOption,
+    modifier: Modifier = Modifier,
+    onlineCount: Int? = null,
+    overImage: Boolean = false,
+    compact: Boolean = false
+) {
+    val customization = theme.getCustomization()
+    val isMonochrome = theme == PlayerThemeOption.MICHX_MONOCHROME
+    val accentColor = if (isMonochrome) Color.White else Color(0xFF38E8FF)
+    val bgColor = if (overImage) {
+        Color.Black.copy(alpha = 0.68f)
+    } else {
+        accentColor.copy(alpha = 0.16f)
+    }
+    val borderColor = if (overImage) {
+        accentColor.copy(alpha = 0.62f)
+    } else {
+        accentColor.copy(alpha = 0.44f)
+    }
+    val contentColor = if (overImage) {
+        if (isMonochrome) Color.White else Color(0xFFA8F7FF)
+    } else {
+        if (isMonochrome) theme.textColorPrimary else Color(0xFF00D4FF)
+    }
+    val label = if (onlineCount != null && onlineCount > 0 && !compact) {
+        "ONLINE • $onlineCount"
+    } else {
+        "Online"
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 6.dp else 9.dp,
+                vertical = if (compact) 2.dp else 3.5.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudQueue,
+                contentDescription = "Playlist con canciones online",
+                tint = contentColor,
+                modifier = Modifier.size(if (compact) 11.dp else 13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (compact) 9.5.sp else 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = if (compact) 0.2.sp else 0.7.sp,
+                    fontFamily = customization.fontFamily
+                ),
+                color = contentColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+fun formatPlaylistSongCountSubtitle(playlist: Playlist): String {
+    val base = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones"
+    return if (playlist.hasOnlineSongs) {
+        "$base • ${playlist.onlineSongCount} online"
+    } else {
+        base
+    }
 }
 
 /**
@@ -813,6 +894,9 @@ fun PlaylistCoverCropDialog(
 fun PlaylistEditorDialog(
     existingPlaylist: Playlist?,
     theme: PlayerThemeOption,
+    initialName: String = "",
+    initialDescription: String = "",
+    sourceBannerText: String? = null,
     onDismiss: () -> Unit,
     onSave: (id: String, name: String, description: String, gradient: List<Color>, coverImagePath: String?) -> Unit
 ) {
@@ -827,8 +911,8 @@ fun PlaylistEditorDialog(
     }
     val initialCoverPath = existingPlaylist?.coverImagePath
 
-    var name by remember(existingPlaylist?.id) { mutableStateOf(existingPlaylist?.name ?: "") }
-    var description by remember(existingPlaylist?.id) { mutableStateOf(existingPlaylist?.description ?: "") }
+    var name by remember(existingPlaylist?.id, initialName) { mutableStateOf(existingPlaylist?.name ?: initialName) }
+    var description by remember(existingPlaylist?.id, initialDescription) { mutableStateOf(existingPlaylist?.description ?: initialDescription) }
     var draftCoverPath by remember(existingPlaylist?.id) { mutableStateOf(existingPlaylist?.coverImagePath) }
     var pendingCropSource by remember { mutableStateOf<String?>(null) }
 
@@ -913,6 +997,25 @@ fun PlaylistEditorDialog(
                             contentDescription = "Cerrar",
                             tint = theme.textColorSecondary,
                             modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                if (!sourceBannerText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = theme.primaryColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.36f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = sourceBannerText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = theme.primaryColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -1569,27 +1672,52 @@ fun PlaylistAddSongsSheet(
                                         .background(Brush.linearGradient(rowGradient)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MusicNote,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    if (song.isOnline && !song.artworkUrl.isNullOrBlank() && !isCensored) {
+                                        RemoteTrackArtwork(
+                                            artworkUrl = song.artworkUrl,
+                                            theme = theme,
+                                            size = 40.dp,
+                                            cornerRadius = 10.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (song.isOnline) Icons.Default.CloudQueue else Icons.Default.MusicNote,
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isCensored) "Canción Sorpresa" else song.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium,
+                                                fontFamily = customization.fontFamily
+                                            ),
+                                            color = theme.textColorPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (song.isOnline && !isCensored) {
+                                            OnlinePlaylistBadgePill(theme = theme, compact = true)
+                                        }
+                                    }
                                     Text(
-                                        text = if (isCensored) "Canción Sorpresa" else song.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium,
-                                            fontFamily = customization.fontFamily
-                                        ),
-                                        color = theme.textColorPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isCensored) "??? • MISTERIO" else "${song.artist} • ${song.formatTime(song.durationSeconds)}",
+                                        text = if (isCensored) {
+                                            "??? • MISTERIO"
+                                        } else if (song.isOnline) {
+                                            val sourceTag = song.onlineSourceLabel?.takeIf { it.isNotBlank() } ?: "ONLINE"
+                                            if (song.durationSeconds > 0) "${song.artist} • $sourceTag • ${song.formatTime(song.durationSeconds)}" else "${song.artist} • $sourceTag"
+                                        } else {
+                                            "${song.artist} • ${song.formatTime(song.durationSeconds)}"
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
                                         color = theme.textColorSecondary,
                                         maxLines = 1,
@@ -1704,6 +1832,7 @@ fun PlaylistDetailScreen(
     val displayTitle = remember(playlist.name, theme) {
         cleanPlaylistDisplayName(playlist.name, theme)
     }
+    val onlineSongsCount = remember(songs) { songs.count { it.isOnline } }
     val totalDurationLabel = remember(songs) { formatPlaylistTotalDuration(songs) }
     val hasActiveSong = activeCurrentSong != null && activeCurrentSong.id.isNotBlank() && activeCurrentSong.id != "default"
     val isPlayingFromThisPlaylist = isPlaying && activeCurrentSong != null && songs.any { it.id == activeCurrentSong.id }
@@ -1732,20 +1861,24 @@ fun PlaylistDetailScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        SpecialThemeBackgroundOverlay(theme = theme)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = theme.surfaceColor.copy(alpha = 1f)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SpecialThemeBackgroundOverlay(theme = theme)
 
-        // Ambient Top Gradient Aura matching playlist color identity
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(440.dp)
-                .background(Brush.verticalGradient(ambientColors))
-        )
+            // Ambient Top Gradient Aura matching playlist color identity
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .background(Brush.verticalGradient(ambientColors))
+            )
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = theme.surfaceColor.copy(alpha = 0.92f),
             bottomBar = {
                 if (hasActiveSong) {
                     MiniPlayer(
@@ -1831,22 +1964,33 @@ fun PlaylistDetailScreen(
 
                             Spacer(modifier = Modifier.height(18.dp))
 
-                            // Category micro-badge
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = theme.primaryColor.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.34f))
+                            // Category micro-badge (+ Online indicator when at least 1 song is online)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = if (playlist.id == "favorites") "FAVORITAS" else "PLAYLIST PERSONAL",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.1.sp,
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = theme.primaryColor,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = theme.primaryColor.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.34f))
+                                ) {
+                                    Text(
+                                        text = if (playlist.id == "favorites") "FAVORITAS" else "PLAYLIST PERSONAL",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 1.1.sp,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.primaryColor,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (onlineSongsCount > 0) {
+                                    OnlinePlaylistBadgePill(
+                                        theme = theme,
+                                        onlineCount = onlineSongsCount
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1910,6 +2054,28 @@ fun PlaylistDetailScreen(
                                             ),
                                             color = theme.textColorPrimary
                                         )
+                                    }
+                                    if (onlineSongsCount > 0) {
+                                        Text("•", color = theme.textColorSecondary)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudQueue,
+                                                contentDescription = null,
+                                                tint = if (isMonochrome) theme.textColorPrimary else Color(0xFF00D4FF),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "$onlineSongsCount online",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = customization.fontFamily
+                                                ),
+                                                color = if (isMonochrome) theme.textColorPrimary else Color(0xFF00D4FF)
+                                            )
+                                        }
                                     }
                                     Text("•", color = theme.textColorSecondary)
                                     Row(
@@ -2017,35 +2183,69 @@ fun PlaylistDetailScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Secondary Quick Utility Pills: Add Songs • Sort Mode • Edit
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PlaylistActionChip(
-                                    label = "Añadir",
-                                    icon = Icons.Default.Add,
-                                    accent = theme.primaryColor,
-                                    theme = theme,
-                                    onClick = onAddSongsClick,
-                                    modifier = Modifier.weight(1.1f)
-                                )
-                                PlaylistActionChip(
-                                    label = playlistSortShortLabel(sortMode),
-                                    icon = Icons.AutoMirrored.Filled.QueueMusic,
-                                    accent = if (sortMode != SongSortMode.ALPHABETICAL) theme.primaryColor else theme.textColorPrimary,
-                                    theme = theme,
-                                    onClick = onCycleSortMode,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                PlaylistActionChip(
-                                    label = "Editar",
-                                    icon = Icons.Default.Edit,
-                                    accent = theme.textColorPrimary,
-                                    theme = theme,
-                                    onClick = onEditPlaylistClick,
-                                    modifier = Modifier.weight(0.95f)
-                                )
+                            // Secondary Quick Utility Pills: Add Songs • Sort Mode • Edit (hidden for auto Smart Playlists)
+                            if (playlist.isSmart) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = theme.primaryColor.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.45f)),
+                                        modifier = Modifier.weight(1.4f)
+                                    ) {
+                                        Text(
+                                            text = "✨ Lista Inteligente Automática",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = customization.fontFamily
+                                            ),
+                                            color = theme.primaryColor,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                    PlaylistActionChip(
+                                        label = playlistSortShortLabel(sortMode),
+                                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                        accent = if (sortMode != SongSortMode.ALPHABETICAL) theme.primaryColor else theme.textColorPrimary,
+                                        theme = theme,
+                                        onClick = onCycleSortMode,
+                                        modifier = Modifier.weight(0.9f)
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PlaylistActionChip(
+                                        label = "Añadir",
+                                        icon = Icons.Default.Add,
+                                        accent = theme.primaryColor,
+                                        theme = theme,
+                                        onClick = onAddSongsClick,
+                                        modifier = Modifier.weight(1.1f)
+                                    )
+                                    PlaylistActionChip(
+                                        label = playlistSortShortLabel(sortMode),
+                                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                        accent = if (sortMode != SongSortMode.ALPHABETICAL) theme.primaryColor else theme.textColorPrimary,
+                                        theme = theme,
+                                        onClick = onCycleSortMode,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    PlaylistActionChip(
+                                        label = "Editar",
+                                        icon = Icons.Default.Edit,
+                                        accent = theme.textColorPrimary,
+                                        theme = theme,
+                                        onClick = onEditPlaylistClick,
+                                        modifier = Modifier.weight(0.95f)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(22.dp))
@@ -2275,6 +2475,7 @@ fun PlaylistDetailScreen(
                         }
                     }
 
+                    if (!playlist.isSmart) {
                     Spacer(modifier = Modifier.width(8.dp))
 
                     // Direct Edit Glass Button
@@ -2371,10 +2572,12 @@ fun PlaylistDetailScreen(
                             )
                         }
                     }
+                    }
                 }
             }
         }
     }
+}
 }
 
 @Composable
@@ -2509,7 +2712,7 @@ private fun PlaylistTrackCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Track square badge
+            // Track square badge (supports remote artwork & external-only online icon)
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -2517,17 +2720,34 @@ private fun PlaylistTrackCard(
                     .background(Brush.linearGradient(songGradient)),
                 contentAlignment = Alignment.Center
             ) {
+                if (song.isOnline && !song.artworkUrl.isNullOrBlank() && !isCensored) {
+                    RemoteTrackArtwork(
+                        artworkUrl = song.artworkUrl,
+                        theme = theme,
+                        size = 44.dp,
+                        cornerRadius = 11.dp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.36f))
+                    )
+                }
                 Icon(
-                    imageVector = if (isSelected && isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    imageVector = when {
+                        song.isExternalOnlyOnline -> Icons.AutoMirrored.Filled.OpenInNew
+                        isSelected && isPlaying -> Icons.Default.Pause
+                        else -> Icons.Default.PlayArrow
+                    },
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(if (song.isExternalOnlyOnline) 19.dp else 22.dp)
                 )
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Title & artist
+            // Title & artist (+ Online pill if track is online)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayTitle,
@@ -2540,19 +2760,55 @@ private fun PlaylistTrackCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = displayArtist,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
-                    color = theme.textColorSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (song.isOnline && !isCensored) {
+                        val badgeAccent = if (isMonochrome) Color.White else Color(0xFF00D4FF)
+                        val sourceLabel = song.onlineSourceLabel?.takeIf { it.isNotBlank() } ?: "ONLINE"
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = badgeAccent.copy(alpha = 0.16f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudQueue,
+                                    contentDescription = null,
+                                    tint = badgeAccent,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = sourceLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = customization.fontFamily
+                                    ),
+                                    color = badgeAccent
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = displayArtist,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                        color = theme.textColorSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = displayTime,
+                text = if (song.isExternalOnlyOnline && song.durationSeconds <= 0) "Online" else displayTime,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
                 color = theme.textColorSecondary
             )

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
+import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -298,45 +300,77 @@ class EqualizerManager(private val context: Context) {
         _stateVersion.value = _stateVersion.value + 1
     }
 
+    private var attachedAudioSessionId: Int = -1
+
+    private fun hasActiveToneModifications(): Boolean {
+        if (!isEnabled) return false
+        if (bassBoostLevel > 0) return true
+        for (i in 0 until bandLevels.size) {
+            if (bandLevels[i].toInt() != 0) return true
+        }
+        return false
+    }
+
+    private fun ensureNativeEffectsAttachedOnWorker(targetSessionId: Int): Boolean {
+        if (targetSessionId <= 0) return false
+        val alreadyAttached = attachedAudioSessionId == targetSessionId &&
+            (dynamicsProcessing != null || equalizer != null || bassBoost != null)
+        if (alreadyAttached) return true
+
+        releaseNativeEffectsOnWorker()
+        attachedAudioSessionId = targetSessionId
+
+        // Xiaomi / Redmi / POCO HyperOS & MIUI run a system-wide Misound/Dolby/Dirac post-processing
+        // chain inside audioserver. Attaching Android DynamicsProcessing on top of that HAL frequently
+        // deadlocks AudioFlinger on track transitions / sample-rate changes and freezes the whole phone.
+        // Use standard Equalizer + BassBoost directly on Xiaomi-family devices for rock-solid stability.
+        val allowDynamicsProcessing = !shouldAvoidDynamicsProcessing()
+        val dpInitialized = if (allowDynamicsProcessing) {
+            tryInitDynamicsProcessing(targetSessionId)
+        } else {
+            false
+        }
+
+        if (!dpInitialized) {
+            // Standard Equalizer + BassBoost (in separate try/catch so one never kills the other)
+            try {
+                equalizer = Equalizer(0, targetSessionId).apply {
+                    enabled = isEnabled
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "Legacy Equalizer init failed", e)
+                equalizer = null
+            }
+
+            try {
+                bassBoost = BassBoost(0, targetSessionId).apply {
+                    enabled = isEnabled && bassBoostLevel > 0
+                    if (strengthSupported) {
+                        setStrength(bassBoostLevel)
+                    }
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "Legacy BassBoost init failed", e)
+                bassBoost = null
+            }
+        }
+        return dynamicsProcessing != null || equalizer != null || bassBoost != null
+    }
+
     fun initAudioEffects(audioSessionId: Int) {
         if (audioSessionId <= 0) return
         if (activeAudioSessionId == audioSessionId) return
         activeAudioSessionId = audioSessionId
         effectExecutor.execute {
             if (activeAudioSessionId != audioSessionId) return@execute
-            releaseNativeEffectsOnWorker()
-            activeAudioSessionId = audioSessionId
-
-            // Primary engine: Android DynamicsProcessing (API 28+, minSdk 31)
-            // Gives true high-precision 5-band Pre-EQ + dedicated Sub-Bass/Bass shelf Post-EQ (+12 dB) + soft Limiter
-            // without the legacy Android BassBoost attenuation/HAL-ignore bugs.
-            val dpInitialized = tryInitDynamicsProcessing(audioSessionId)
-
-            if (!dpInitialized) {
-                // Fallback to legacy Equalizer + BassBoost (in separate try/catch so one never kills the other)
-                try {
-                    equalizer = Equalizer(0, audioSessionId).apply {
-                        enabled = isEnabled
-                    }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Legacy Equalizer init failed", e)
-                    equalizer = null
-                }
-
-                try {
-                    bassBoost = BassBoost(0, audioSessionId).apply {
-                        enabled = isEnabled && bassBoostLevel > 0
-                        if (strengthSupported) {
-                            setStrength(bassBoostLevel)
-                        }
-                    }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Legacy BassBoost init failed", e)
-                    bassBoost = null
-                }
+            if (!hasActiveToneModifications()) {
+                // Keep AudioFlinger 100% untouched when EQ is off or flat (zero HAL overhead)
+                releaseNativeEffectsOnWorker()
+                return@execute
             }
-
-            applyAllSettingsOnWorker()
+            if (ensureNativeEffectsAttachedOnWorker(audioSessionId)) {
+                applyAllSettingsOnWorker()
+            }
         }
     }
 
@@ -470,6 +504,14 @@ class EqualizerManager(private val context: Context) {
         if (!pendingApplyBands[bandIndex].compareAndSet(false, true)) return
         effectExecutor.execute {
             pendingApplyBands[bandIndex].set(false)
+            val sessionId = activeAudioSessionId
+            if (!hasActiveToneModifications()) {
+                releaseNativeEffectsOnWorker()
+                return@execute
+            }
+            if (sessionId > 0) {
+                ensureNativeEffectsAttachedOnWorker(sessionId)
+            }
             val dp = dynamicsProcessing
             if (dp != null && bandIndex in PRE_EQ_CUTOFFS_HZ.indices) {
                 try {
@@ -552,6 +594,14 @@ class EqualizerManager(private val context: Context) {
     }
 
     private fun applyBassBoostSettingsOnWorker() {
+        val sessionId = activeAudioSessionId
+        if (!hasActiveToneModifications()) {
+            releaseNativeEffectsOnWorker()
+            return
+        }
+        if (sessionId > 0) {
+            ensureNativeEffectsAttachedOnWorker(sessionId)
+        }
         val dp = dynamicsProcessing
         if (dp != null) {
             try {
@@ -646,6 +696,14 @@ class EqualizerManager(private val context: Context) {
     }
 
     private fun applyAllSettingsOnWorker() {
+        if (!hasActiveToneModifications()) {
+            releaseNativeEffectsOnWorker()
+            return
+        }
+        val sessionId = activeAudioSessionId
+        if (sessionId > 0) {
+            ensureNativeEffectsAttachedOnWorker(sessionId)
+        }
         applyBandSettings()
         applyBassBoostSettingsOnWorker()
     }
@@ -670,10 +728,21 @@ class EqualizerManager(private val context: Context) {
         dynamicsProcessing = null
         equalizer = null
         bassBoost = null
+        attachedAudioSessionId = -1
     }
 
     companion object {
         private const val TAG = "EqualizerManager"
+
+        internal fun shouldAvoidDynamicsProcessing(
+            manufacturer: String = Build.MANUFACTURER.orEmpty(),
+            brand: String = Build.BRAND.orEmpty()
+        ): Boolean {
+            val m = manufacturer.lowercase(Locale.US)
+            val b = brand.lowercase(Locale.US)
+            return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ||
+                b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")
+        }
         private const val KEY_CUSTOM_PROFILES = "custom_eq_profiles_json"
         private const val KEY_MONO_OUTPUT = "local_audio_mono"
         private const val KEY_CHANNEL_BALANCE = "local_audio_balance"

@@ -87,6 +87,16 @@ private fun weatherPaletteForTheme(theme: PlayerThemeOption): WeatherIconPalette
             lightningColor = Color(0xFFFFE5B4),
             fogColor = Color(0xFFFFB8D2)
         )
+        PlayerThemeOption.DEV_JOEL -> WeatherIconPalette(
+            sunColor = Color(0xFFFFD180),
+            moonColor = Color(0xFFFFD6DE),
+            cloudColor = Color(0xFFFFE8EC),
+            cloudBackColor = Color(0xFFE5395B).copy(alpha = 0.72f),
+            rainColor = Color(0xFFE5395B),
+            snowColor = Color(0xFFFFF4F6),
+            lightningColor = Color(0xFFFFD180),
+            fogColor = Color(0xFFFF9EB0)
+        )
         else -> WeatherIconPalette(
             sunColor = Color(0xFFFFC107),
             moonColor = Color(0xFF90CAF9),

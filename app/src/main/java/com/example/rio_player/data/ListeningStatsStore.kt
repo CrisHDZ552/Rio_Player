@@ -83,7 +83,8 @@ data class ListeningStatsSnapshot(
     val allTimeTotalPlays: Int = 0,
     val allTimeTopSongs: List<SongListeningEntry> = emptyList(),
     val availableYears: List<Int> = emptyList(),
-    val yearSummaries: Map<Int, YearListeningSummary> = emptyMap()
+    val yearSummaries: Map<Int, YearListeningSummary> = emptyMap(),
+    val calendarDecemberListenMs: Map<Int, Long> = emptyMap()
 )
 
 /**
@@ -147,6 +148,7 @@ class ListeningStatsStore(
     private val lock = Any()
     private val allTimeSongs = LinkedHashMap<String, MutableSongRecord>()
     private val yearsMap = LinkedHashMap<Int, MutableYearBucket>()
+    private val calendarDecemberMap = LinkedHashMap<Int, Long>()
     private var snapshotVersion: Long = 0L
     private var snapshotDirty: Boolean = false
     private var dirtySinceLastSave: Boolean = false
@@ -203,6 +205,7 @@ class ListeningStatsStore(
             synchronized(lock) {
                 allTimeSongs.clear()
                 yearsMap.clear()
+                calendarDecemberMap.clear()
             }
             loadFromDisk()
             synchronized(lock) {
@@ -230,7 +233,8 @@ class ListeningStatsStore(
 
         runOnStatsWorker {
             val cal = Calendar.getInstance().apply { timeInMillis = nowWallMs }
-            val year = cal.get(Calendar.YEAR)
+            val calendarYear = cal.get(Calendar.YEAR)
+            val year = getEffectiveWrappedYear(cal)
             val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
 
             var jsonToPersist: String? = null
@@ -253,6 +257,9 @@ class ListeningStatsStore(
                     nowWallMs = nowWallMs
                 )
                 yearBucket.monthlyListenMs[monthIdx] = (yearBucket.monthlyListenMs[monthIdx] + clampedDelta).coerceAtLeast(0L)
+                if (monthIdx == Calendar.DECEMBER) {
+                    calendarDecemberMap[calendarYear] = ((calendarDecemberMap[calendarYear] ?: 0L) + clampedDelta).coerceAtLeast(0L)
+                }
 
                 dirtySinceLastSave = true
                 if (!asyncDiskWrite || _snapshot.subscriptionCount.value > 0) {
@@ -323,6 +330,7 @@ class ListeningStatsStore(
             val jsonToPersist = synchronized(lock) {
                 allTimeSongs.clear()
                 yearsMap.clear()
+                calendarDecemberMap.clear()
                 dirtySinceLastSave = false
                 lastDiskSaveAtMs = System.currentTimeMillis()
                 publishSnapshotLocked()
@@ -406,10 +414,12 @@ class ListeningStatsStore(
         val allTimeMs = sortedAllTime.sumOf { it.totalListenMs }
         val allTimePlays = sortedAllTime.sumOf { it.playCount }
 
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val nowCal = Calendar.getInstance()
+        val calendarYear = nowCal.get(Calendar.YEAR)
+        val effectiveYear = getEffectiveWrappedYear(nowCal)
         val builtSummaries = LinkedHashMap<Int, YearListeningSummary>()
 
-        val allYears = (yearsMap.keys + currentYear).distinct().sortedDescending()
+        val allYears = (yearsMap.keys + calendarYear + effectiveYear).distinct().sortedDescending()
         for (yr in allYears) {
             val bucket = yearsMap[yr]
             val yrSongs = bucket?.songs?.values
@@ -448,7 +458,8 @@ class ListeningStatsStore(
             allTimeTotalPlays = allTimePlays,
             allTimeTopSongs = sortedAllTime,
             availableYears = allYears,
-            yearSummaries = builtSummaries
+            yearSummaries = builtSummaries,
+            calendarDecemberListenMs = LinkedHashMap(calendarDecemberMap)
         )
     }
 
@@ -497,6 +508,13 @@ class ListeningStatsStore(
                 appendRecordJson(sb, rec)
             }
             sb.append("]}")
+        }
+        sb.append("},\"calendarDecemberListenMs\":{")
+        var firstDec = true
+        calendarDecemberMap.forEach { (yr, ms) ->
+            if (!firstDec) sb.append(',')
+            firstDec = false
+            sb.append('"').append(yr).append("\":").append(ms)
         }
         sb.append("}}")
         return sb.toString()
@@ -607,10 +625,79 @@ class ListeningStatsStore(
                         }
                     }
                 }
+
+                val nowCal = Calendar.getInstance()
+                val nowYear = nowCal.get(Calendar.YEAR)
+                val nowMonth = nowCal.get(Calendar.MONTH)
+
+                val calDecObj = root["calendarDecemberListenMs"] as? Map<String, Any?>
+                if (calDecObj != null) {
+                    calDecObj.forEach { (key, value) ->
+                        val yrInt = key.toIntOrNull() ?: return@forEach
+                        val ms = ((value as? Number)?.toLong() ?: 0L).coerceAtLeast(0L)
+                        if (ms <= 0L) return@forEach
+                        val bucket = yearsMap[yrInt]
+                        val targetYear = if (shouldAttributeDecemberToPriorYear(yrInt, bucket, nowYear, nowMonth)) {
+                            dirtySinceLastSave = true
+                            yrInt - 1
+                        } else {
+                            yrInt
+                        }
+                        calendarDecemberMap[targetYear] = (calendarDecemberMap[targetYear] ?: 0L) + ms
+                    }
+                } else {
+                    // Legacy v1 files: seed real calendar December listening from existing year buckets.
+                    // Plays from Dec 7..31 of year Y were stored in yearsMap[Y + 1].monthlyListenMs[DECEMBER],
+                    // so attribute rollover buckets back to calendar year Y instead of Y + 1.
+                    yearsMap.forEach { (yrInt, bucket) ->
+                        val decMs = bucket.monthlyListenMs.getOrElse(Calendar.DECEMBER) { 0L }.coerceAtLeast(0L)
+                        if (decMs > 0L) {
+                            val targetYear = if (shouldAttributeDecemberToPriorYear(yrInt, bucket, nowYear, nowMonth)) {
+                                yrInt - 1
+                            } else {
+                                yrInt
+                            }
+                            calendarDecemberMap[targetYear] = (calendarDecemberMap[targetYear] ?: 0L) + decMs
+                        }
+                    }
+                    if (yearsMap.isNotEmpty()) {
+                        dirtySinceLastSave = true
+                    }
+                }
             }
         } catch (e: Exception) {
             try { Log.w(TAG, "Failed loading listening stats from ${storageFile.absolutePath}", e) } catch (_: Throwable) {}
         }
+    }
+
+    /**
+     * Determines whether a wrapped year bucket's December listening (from [wrappedYear]) actually
+     * belongs to post-cutoff Dec 7..31 of calendar year `wrappedYear - 1`.
+     */
+    private fun shouldAttributeDecemberToPriorYear(
+        wrappedYear: Int,
+        bucket: MutableYearBucket?,
+        nowYear: Int,
+        nowMonth: Int
+    ): Boolean {
+        val helperCal = Calendar.getInstance()
+        val songs = bucket?.songs?.values.orEmpty()
+        val hasSongInWrappedYearOrLater = songs.any { rec ->
+            rec.lastPlayedAtMs > 0L &&
+                helperCal.apply { timeInMillis = rec.lastPlayedAtMs }.get(Calendar.YEAR) >= wrappedYear
+        }
+        val hasNoJanToNovListen = bucket == null || (0 until Calendar.DECEMBER).all { bucket.monthlyListenMs[it] <= 0L }
+        val allSongsFromPriorYear = hasNoJanToNovListen &&
+            songs.isNotEmpty() &&
+            songs.all { rec ->
+                rec.lastPlayedAtMs > 0L &&
+                    helperCal.apply { timeInMillis = rec.lastPlayedAtMs }.get(Calendar.YEAR) == wrappedYear - 1
+            }
+
+        if (allSongsFromPriorYear) return true
+        if (wrappedYear == nowYear && nowMonth < Calendar.DECEMBER) return true
+        if (wrappedYear > nowYear && !hasSongInWrappedYearOrLater) return true
+        return false
     }
 
     /** Lightweight zero-dependency RFC-8259 JSON parser (works identically on Android & JVM unit tests). */
@@ -759,6 +846,29 @@ class ListeningStatsStore(
         private const val AUTO_SAVE_INTERVAL_MS = 30_000L
         private const val MAX_SINGLE_DELTA_MS = 15_000L
         private val TITLE_ARTIST_SEPARATORS = listOf(" - ", " — ", " – ")
+
+        /**
+         * Cutoff day in December for Wrapped tracking.
+         * Plays on or after December 7th count toward the NEXT year's Wrapped (e.g., 2027),
+         * whereas plays before December 7th count toward the current year's Wrapped.
+         */
+        const val WRAPPED_CUTOFF_DAY = 7
+
+        fun getEffectiveWrappedYear(cal: Calendar): Int {
+            val year = cal.get(Calendar.YEAR)
+            val month = cal.get(Calendar.MONTH)
+            val day = cal.get(Calendar.DAY_OF_MONTH)
+            return if (month == Calendar.DECEMBER && day >= WRAPPED_CUTOFF_DAY) {
+                year + 1
+            } else {
+                year
+            }
+        }
+
+        fun getEffectiveWrappedYear(nowWallMs: Long = System.currentTimeMillis()): Int {
+            val cal = Calendar.getInstance().apply { timeInMillis = nowWallMs }
+            return getEffectiveWrappedYear(cal)
+        }
 
         /** Formats listening duration nicely in Spanish (e.g. "12 h 45 min", "38 min 14 s", "42 s"). */
         fun formatListenDuration(totalMs: Long): String {

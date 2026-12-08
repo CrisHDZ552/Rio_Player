@@ -27,9 +27,11 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.Folder
@@ -103,6 +105,8 @@ fun SongLongPressOptionsSheet(
     onAddToPlaylistClick: () -> Unit,
     onRemoveFromPlaylistClick: (() -> Unit)? = null,
     onToggleFavoriteClick: () -> Unit,
+    onEditMetadataClick: () -> Unit = {},
+    onCutRingtoneClick: () -> Unit = {},
     onRenameClick: () -> Unit,
     onCopyToClick: () -> Unit,
     onShareAudioClick: () -> Unit,
@@ -185,12 +189,19 @@ fun SongLongPressOptionsSheet(
                             .background(Brush.linearGradient(artGradient)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = if (isGameBoy) Color(0xFF9BBC0F) else Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        if (!isCensored && !song.customCoverPath.isNullOrBlank()) {
+                            CustomSongCoverImage(
+                                coverPath = song.customCoverPath,
+                                modifier = Modifier.matchParentSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = if (isGameBoy) Color(0xFF9BBC0F) else Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
@@ -290,6 +301,24 @@ fun SongLongPressOptionsSheet(
             SongMenuSectionHeader(text = "ARCHIVO Y COMPARTIR", theme = theme)
             Spacer(modifier = Modifier.height(6.dp))
 
+            SongMenuOptionRow(
+                icon = Icons.Default.Edit,
+                title = "Editar metadatos y portada",
+                subtitle = if (isLocalFile) "Cambiar título, artista, álbum y carátula personalizada" else "Solo disponible para archivos locales",
+                accentColor = theme.primaryColor,
+                theme = theme,
+                enabled = isLocalFile,
+                onClick = onEditMetadataClick
+            )
+            SongMenuOptionRow(
+                icon = Icons.Default.ContentCut,
+                title = "Cortar como tono de llamada",
+                subtitle = if (isLocalFile) "Recorta un fragmento y guárdalo directo en /Ringtones" else "Solo disponible para archivos locales",
+                accentColor = theme.secondaryColor,
+                theme = theme,
+                enabled = isLocalFile,
+                onClick = onCutRingtoneClick
+            )
             SongMenuOptionRow(
                 icon = Icons.Default.DriveFileRenameOutline,
                 title = "Cambiar nombre",

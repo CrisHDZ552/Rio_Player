@@ -53,6 +53,7 @@ import com.example.rio_player.data.NetworkUsageManager
 import com.example.rio_player.data.PlaybackStateStore
 import com.example.rio_player.data.ProblemCategory
 import com.example.rio_player.data.ProblemSeverity
+import com.example.rio_player.data.RioAchievementsManager
 import com.example.rio_player.ui.model.PlayerThemeOption
 import com.example.rio_player.ui.model.Song
 import com.google.common.util.concurrent.Futures
@@ -68,6 +69,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class AudioPlayerManager(appContext: Context) {
 
@@ -129,6 +133,7 @@ class AudioPlayerManager(appContext: Context) {
     private val stateStore = PlaybackStateStore(context)
     private var activePlaylist: List<Song> = emptyList()
     private var unshuffledPlaylist: List<Song> = emptyList()
+    private var exoWindowStartIndex: Int = 0
     private var exoTimelineSongIds: List<String> = emptyList()
     private var exoTimelineArtworkTheme: PlayerThemeOption? = null
     private var isMutatingTimeline: Boolean = false
@@ -146,6 +151,26 @@ class AudioPlayerManager(appContext: Context) {
     private var progressJob: Job? = null
     private var fadeJob: Job? = null
     private var artworkRefreshJob: Job? = null
+
+    private data class NotificationDispatchRequest(
+        val song: Song?,
+        val isPlaying: Boolean,
+        val theme: PlayerThemeOption,
+        val isCensored: Boolean,
+        val isShuffle: Boolean,
+        val repeatMode: String,
+        val seekStepSeconds: Int,
+        val notificationControlMode: String,
+        val signature: String?
+    )
+
+    // Dedicated coalescing background worker so NotificationManager Binder IPC & Bitmap creation
+    // NEVER block the Main Thread (critical on Xiaomi HyperOS SystemUI / HyperIsland!).
+    private val notifExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "RioNotifWorker").apply { isDaemon = true }
+    }
+    private val pendingNotifRequest = AtomicReference<NotificationDispatchRequest?>(null)
+    private val notifWorkerScheduled = AtomicBoolean(false)
 
     /** Set by foreground Activity lifecycle so progress polling slows to 1 Hz in background. */
     @Volatile
@@ -247,17 +272,19 @@ class AudioPlayerManager(appContext: Context) {
                         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                             if (isMutatingTimeline || isUsingFallbackPlayer) return
                             val p = exoPlayer ?: return
-                            val newIdx = p.currentMediaItemIndex
-                            val newSong = activePlaylist.getOrNull(newIdx) ?: return
+                            val newLocalIdx = p.currentMediaItemIndex
+                            val newGlobalIdx = (exoWindowStartIndex + newLocalIdx)
+                                .coerceIn(0, (activePlaylist.size - 1).coerceAtLeast(0))
+                            val newSong = activePlaylist.getOrNull(newGlobalIdx) ?: return
 
                             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                                 // Native 0ms gapless loop (Repeat ONE or end-of-track SEGMENT safety net)
-                                flushListeningStats(forcePersist = true)
+                                flushListeningStats(forcePersist = false)
                                 statsSessionAccumulatedMs = 0L
                                 statsSessionCountedPlay = false
                                 if (_segmentLoopEnabled.value && _segmentStartSeconds.value > 0) {
                                     val startSec = _segmentStartSeconds.value.coerceAtLeast(0)
-                                    p.seekTo(newIdx, startSec * 1000L)
+                                    p.seekTo(newLocalIdx, startSec * 1000L)
                                     _currentPositionSeconds.value = startSec
                                 } else {
                                     _currentPositionSeconds.value = 0
@@ -268,34 +295,33 @@ class AudioPlayerManager(appContext: Context) {
 
                             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                                 // Native 0ms gapless track-to-track transition!
-                                flushListeningStats(forcePersist = true)
-                                val prevIdx = activeSongIndex
-                                activeSongIndex = newIdx
+                                flushListeningStats(forcePersist = false)
+                                val prevGlobalIdx = activeSongIndex
+                                activeSongIndex = newGlobalIdx
                                 _currentSong.value = newSong
                                 _currentPositionSeconds.value = 0
                                 currentUri = resolveSongUri(newSong)
 
-                                // If Repeat ALL + Shuffle wrapped gaplessly back to index 0,
+                                // If Repeat ALL + Shuffle wrapped gaplessly back to index 0 (small playlist),
                                 // surgically reshuffle indices 1..lastIndex in-place without cutting track 0!
                                 if (isShuffleEnabled &&
                                     repeatModeName == "ALL" &&
-                                    activePlaylist.size > 2 &&
-                                    prevIdx == activePlaylist.lastIndex &&
-                                    newIdx == 0
+                                    activePlaylist.size in 3..MAX_EXO_WINDOW_SIZE &&
+                                    prevGlobalIdx == activePlaylist.lastIndex &&
+                                    newGlobalIdx == 0
                                 ) {
                                     val restShuffled = activePlaylist.drop(1).shuffled()
                                     val updatedList = listOf(newSong) + restShuffled
                                     activePlaylist = updatedList
                                     syncExoPlayerTimelinePreservingPlayback(updatedList, 0)
                                     onQueueReshuffledListener?.invoke(updatedList, 0)
+                                } else {
+                                    // Keep the bounded ExoPlayer sliding window centered around newGlobalIdx
+                                    // without stopping audio or calling replaceMediaItem()!
+                                    slideExoWindowAroundIfNeeded(p, newGlobalIdx)
                                 }
 
-                                val missingArtwork = p.currentMediaItem?.mediaMetadata?.artworkData == null
-                                if (exoTimelineArtworkTheme != activeTheme || missingArtwork) {
-                                    refreshNotificationArtwork()
-                                } else {
-                                    refreshNotification()
-                                }
+                                refreshNotification()
                                 scheduleSegmentLoopGuard()
                             }
                         }
@@ -305,12 +331,7 @@ class AudioPlayerManager(appContext: Context) {
                                 isTransitioningTrack = false
                                 _isPlaying.value = true
                                 startProgressTracker()
-                                val missingArtwork = exoPlayer?.currentMediaItem?.mediaMetadata?.artworkData == null
-                                if (exoTimelineArtworkTheme != activeTheme || missingArtwork) {
-                                    refreshNotificationArtwork()
-                                } else {
-                                    refreshNotification()
-                                }
+                                refreshNotification()
                                 scheduleSegmentLoopGuard()
                             } else if (!isUsingFallbackPlayer) {
                                 _isPlaying.value = false
@@ -323,10 +344,6 @@ class AudioPlayerManager(appContext: Context) {
 
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             if (playbackState == Player.STATE_READY) {
-                                val sessionId = exoPlayer?.audioSessionId ?: 0
-                                if (sessionId > 0) {
-                                    equalizerManager.initAudioEffects(sessionId)
-                                }
                                 scheduleSegmentLoopGuard()
                             } else if (playbackState == Player.STATE_ENDED) {
                                 _isPlaying.value = false
@@ -765,7 +782,10 @@ class AudioPlayerManager(appContext: Context) {
 
     private fun resolveSongUri(song: Song): Uri? {
         return try {
+            val onlineStream = song.streamUrl?.trim()
             when {
+                song.isOnline && !onlineStream.isNullOrBlank() &&
+                    (onlineStream.startsWith("http://") || onlineStream.startsWith("https://")) -> Uri.parse(onlineStream)
                 song.id.startsWith("content://") || song.id.startsWith("http://") || song.id.startsWith("https://") -> Uri.parse(song.id)
                 song.id.startsWith("file://") -> Uri.parse(song.id)
                 song.id.startsWith("/") -> Uri.fromFile(java.io.File(song.id))
@@ -805,11 +825,40 @@ class AudioPlayerManager(appContext: Context) {
         return builder.build()
     }
 
+    private fun updateCurrentExoPlayerMetadata(song: Song) {
+        try {
+            exoPlayer?.let { player ->
+                val metaTitle = if (isCensoredMode) "🎵 Canción Sorpresa" else song.title
+                val metaArtist = if (isCensoredMode) "??? • MISTERIO" else song.artist
+                val metaAlbum = if (isCensoredMode) "??? • MISTERIO" else song.album
+
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(metaTitle)
+                    .setArtist(metaArtist)
+                    .setAlbumTitle(metaAlbum)
+                    .build()
+
+                val currentItem = player.currentMediaItem
+                if (currentItem != null) {
+                    val updatedItem = currentItem.buildUpon()
+                        .setMediaMetadata(metadata)
+                        .build()
+                    val currentIdx = player.currentMediaItemIndex
+                    if (currentIdx in 0 until player.mediaItemCount) {
+                        player.replaceMediaItem(currentIdx, updatedItem)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun applyNativeRepeatMode() {
         exoPlayer?.let { player ->
             val targetMode = when (repeatModeName) {
                 "ONE" -> Player.REPEAT_MODE_ONE
-                "ALL" -> Player.REPEAT_MODE_ALL
+                // Only use native REPEAT_MODE_ALL when the entire playlist fits inside the ExoPlayer window;
+                // for larger playlists, REPEAT_MODE_OFF lets the window advance to the true end and wrap via handleSongEnded().
+                "ALL" -> if (activePlaylist.size <= MAX_EXO_WINDOW_SIZE) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
                 "SEGMENT" -> Player.REPEAT_MODE_ONE
                 else -> Player.REPEAT_MODE_OFF
             }
@@ -825,17 +874,103 @@ class AudioPlayerManager(appContext: Context) {
     }
 
     /**
-     * Synchronizes ExoPlayer's native multi-item playlist for 0ms gapless transitions
-     * WITHOUT interrupting or cutting the currently playing track!
+     * Checks whether the current ExoPlayer timeline window matches the corresponding slice
+     * of [playlist] and contains [targetIndex].
+     */
+    private fun isTargetInsideSyncedWindow(player: ExoPlayer, playlist: List<Song>, targetIndex: Int): Boolean {
+        val windowSize = exoTimelineSongIds.size
+        if (windowSize <= 0 || player.mediaItemCount != windowSize) return false
+        val winStart = exoWindowStartIndex
+        val winEnd = winStart + windowSize
+        if (targetIndex !in winStart until winEnd || winEnd > playlist.size) return false
+        for (i in 0 until windowSize) {
+            if (exoTimelineSongIds[i] != playlist[winStart + i].id) return false
+        }
+        return true
+    }
+
+    /**
+     * Gently slides the bounded ExoPlayer window in-place (adding/removing at most a few items at the edges)
+     * without interrupting the currently playing track or flooding MediaSession Binder IPC.
+     */
+    private fun slideExoWindowAroundIfNeeded(player: ExoPlayer, globalIndex: Int) {
+        if (isUsingFallbackPlayer || activePlaylist.size <= MAX_EXO_WINDOW_SIZE) return
+        val windowSize = exoTimelineSongIds.size
+        if (windowSize <= 0 || player.mediaItemCount != windowSize) return
+        val localIdx = globalIndex - exoWindowStartIndex
+        if (localIdx !in 0 until windowSize) return
+
+        val (desiredStart, desiredEnd) = computeExoWindowBounds(activePlaylist.size, globalIndex)
+        val currentEnd = exoWindowStartIndex + windowSize
+        val needsForward = desiredEnd > currentEnd && (windowSize - 1 - localIdx) <= 2
+        val needsBackward = desiredStart < exoWindowStartIndex && localIdx <= 1
+        if (!needsForward && !needsBackward) return
+
+        val sharedArtwork = ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, activeTheme)
+        isMutatingTimeline = true
+        try {
+            var curStart = exoWindowStartIndex
+            var curEnd = curStart + player.mediaItemCount
+            val updatedIds = exoTimelineSongIds.toMutableList()
+
+            if (desiredEnd > curEnd) {
+                val addSlice = activePlaylist.subList(curEnd, desiredEnd)
+                val addItems = addSlice.map { buildMediaItem(it, sharedArtwork) }
+                player.addMediaItems(player.mediaItemCount, addItems)
+                for (s in addSlice) updatedIds.add(s.id)
+                curEnd = desiredEnd
+            }
+            if (desiredStart < curStart) {
+                val prependSlice = activePlaylist.subList(desiredStart, curStart)
+                val prependItems = prependSlice.map { buildMediaItem(it, sharedArtwork) }
+                player.addMediaItems(0, prependItems)
+                updatedIds.addAll(0, prependSlice.map { it.id })
+                curStart = desiredStart
+            }
+            if (desiredStart > curStart) {
+                val removeFront = (desiredStart - curStart).coerceAtMost((globalIndex - curStart).coerceAtLeast(0))
+                if (removeFront > 0) {
+                    player.removeMediaItems(0, removeFront)
+                    repeat(removeFront) { updatedIds.removeAt(0) }
+                    curStart += removeFront
+                }
+            }
+            if (desiredEnd < curEnd) {
+                val keepCount = (desiredEnd - curStart).coerceAtLeast((globalIndex - curStart) + 1)
+                if (keepCount < player.mediaItemCount) {
+                    player.removeMediaItems(keepCount, player.mediaItemCount)
+                    while (updatedIds.size > keepCount) updatedIds.removeAt(updatedIds.lastIndex)
+                }
+            }
+            exoWindowStartIndex = curStart
+            exoTimelineSongIds = updatedIds
+        } catch (e: Exception) {
+            Log.w(TAG, "Window slide skipped safely", e)
+        } finally {
+            isMutatingTimeline = false
+        }
+    }
+
+    /**
+     * Synchronizes a bounded sliding window (max [MAX_EXO_WINDOW_SIZE] items) into ExoPlayer's
+     * native timeline for 0ms gapless transitions WITHOUT interrupting playback or serializing
+     * hundreds/thousands of MediaItems over MediaSession Binder IPC (critical on Xiaomi HyperOS).
      */
     private fun syncExoPlayerTimelinePreservingPlayback(newSongs: List<Song>, targetIndex: Int) {
         val player = exoPlayer ?: return
         if (isUsingFallbackPlayer || newSongs.isEmpty()) return
 
         val safeTarget = targetIndex.coerceIn(0, newSongs.lastIndex)
-        val desiredIds = newSongs.map { it.id }
+        val (winStart, winEnd) = computeExoWindowBounds(newSongs.size, safeTarget)
+        val windowSongs = newSongs.subList(winStart, winEnd)
+        val desiredWindowIds = windowSongs.map { it.id }
+        val localTarget = safeTarget - winStart
 
-        if (exoTimelineSongIds == desiredIds && player.mediaItemCount == desiredIds.size) {
+        if (exoWindowStartIndex == winStart &&
+            exoTimelineSongIds == desiredWindowIds &&
+            player.mediaItemCount == desiredWindowIds.size
+        ) {
+            applyNativeRepeatMode()
             return
         }
 
@@ -844,7 +979,7 @@ class AudioPlayerManager(appContext: Context) {
         val targetSong = newSongs[safeTarget]
 
         // Case 1: The currently loaded/playing song in ExoPlayer matches targetSong ->
-        // Surgically swap ONLY surrounding items so audio continues 100% uninterrupted!
+        // Surgically swap ONLY surrounding items inside the small window so audio continues 100% uninterrupted!
         if (player.mediaItemCount > 0 &&
             currentPlayerIndex in 0 until player.mediaItemCount &&
             currentPlayingId == targetSong.id
@@ -858,21 +993,20 @@ class AudioPlayerManager(appContext: Context) {
                     player.removeMediaItems(0, currentPlayerIndex)
                 }
                 val sharedArtwork = ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, activeTheme)
-                if (safeTarget > 0) {
-                    val beforeItems = newSongs.subList(0, safeTarget).mapIndexed { idx, s ->
-                        val attachArt = (idx == safeTarget - 1)
-                        buildMediaItem(s, if (attachArt) sharedArtwork else null)
+                if (localTarget > 0) {
+                    val beforeItems = windowSongs.subList(0, localTarget).map { s ->
+                        buildMediaItem(s, sharedArtwork)
                     }
                     player.addMediaItems(0, beforeItems)
                 }
-                if (safeTarget + 1 < newSongs.size) {
-                    val afterItems = newSongs.subList(safeTarget + 1, newSongs.size).mapIndexed { offset, s ->
-                        val attachArt = (offset == 0)
-                        buildMediaItem(s, if (attachArt) sharedArtwork else null)
+                if (localTarget + 1 < windowSongs.size) {
+                    val afterItems = windowSongs.subList(localTarget + 1, windowSongs.size).map { s ->
+                        buildMediaItem(s, sharedArtwork)
                     }
-                    player.addMediaItems(safeTarget + 1, afterItems)
+                    player.addMediaItems(localTarget + 1, afterItems)
                 }
-                exoTimelineSongIds = desiredIds
+                exoWindowStartIndex = winStart
+                exoTimelineSongIds = desiredWindowIds
                 exoTimelineArtworkTheme = if (sharedArtwork != null) activeTheme else null
                 applyNativeRepeatMode()
             } catch (e: Exception) {
@@ -880,33 +1014,27 @@ class AudioPlayerManager(appContext: Context) {
             } finally {
                 isMutatingTimeline = false
             }
-            if (exoTimelineArtworkTheme != activeTheme) {
-                refreshNotificationArtwork()
-            }
             return
         }
 
-        // Case 2: Player is idle/empty (e.g. cold launch) -> preload timeline cleanly without auto-playing
+        // Case 2: Player is idle/empty (e.g. cold launch) -> preload small window cleanly without auto-playing
         if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) {
             isMutatingTimeline = true
             try {
                 val sharedArtwork = ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, activeTheme)
-                val allItems = newSongs.mapIndexed { idx, s ->
-                    val attachArt = kotlin.math.abs(idx - safeTarget) <= 1
-                    buildMediaItem(s, if (attachArt) sharedArtwork else null)
+                val windowItems = windowSongs.map { s ->
+                    buildMediaItem(s, sharedArtwork)
                 }
                 val startPosMs = (_currentPositionSeconds.value.coerceAtLeast(0) * 1000L)
-                player.setMediaItems(allItems, safeTarget, startPosMs)
-                exoTimelineSongIds = desiredIds
+                player.setMediaItems(windowItems, localTarget, startPosMs)
+                exoWindowStartIndex = winStart
+                exoTimelineSongIds = desiredWindowIds
                 exoTimelineArtworkTheme = if (sharedArtwork != null) activeTheme else null
                 applyNativeRepeatMode()
             } catch (e: Exception) {
                 Log.w(TAG, "Idle timeline preload failed", e)
             } finally {
                 isMutatingTimeline = false
-            }
-            if (exoTimelineArtworkTheme != activeTheme) {
-                refreshNotificationArtwork()
             }
         }
     }
@@ -970,22 +1098,49 @@ class AudioPlayerManager(appContext: Context) {
         return true
     }
 
-    fun updatePlaylist(songs: List<Song>, currentIndex: Int, theme: PlayerThemeOption = activeTheme) {
-        val uniqueSongs = songs.distinctBy { it.id }
-        val newIds = uniqueSongs.map { it.id }.toSet()
-        val oldUnshuffledIds = unshuffledPlaylist.map { it.id }.toSet()
-        if (!isShuffleEnabled || newIds != oldUnshuffledIds) {
-            unshuffledPlaylist = if (!isShuffleEnabled) {
-                uniqueSongs
-            } else {
-                uniqueSongs.sortedBy { it.title.lowercase() }
-            }
+    private fun hasSameSongOrder(a: List<Song>, b: List<Song>): Boolean {
+        if (a === b) return true
+        if (a.size != b.size) return false
+        for (i in a.indices) {
+            if (a[i].id != b[i].id) return false
         }
-        activePlaylist = uniqueSongs
-        activeSongIndex = currentIndex.coerceIn(0, (uniqueSongs.size - 1).coerceAtLeast(0))
+        return true
+    }
+
+    fun updatePlaylist(songs: List<Song>, currentIndex: Int, theme: PlayerThemeOption = activeTheme) {
+        val clampedIdx = currentIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0))
+        val sameOrder = hasSameSongOrder(songs, activePlaylist)
+        if (sameOrder && activeSongIndex == clampedIdx && activeTheme == theme && exoTimelineSongIds.isNotEmpty()) {
+            return
+        }
+
+        val uniqueSongs = if (sameOrder) activePlaylist else songs.distinctBy { it.id }
+        val safeIdx = currentIndex.coerceIn(0, (uniqueSongs.size - 1).coerceAtLeast(0))
+        val playlistOrderChanged = !sameOrder
+        val themeChanged = activeTheme != theme
+        val indexChanged = activeSongIndex != safeIdx
+
+        if (playlistOrderChanged) {
+            val newIds = uniqueSongs.mapTo(HashSet(uniqueSongs.size * 2)) { it.id }
+            val oldUnshuffledIds = unshuffledPlaylist.mapTo(HashSet(unshuffledPlaylist.size * 2)) { it.id }
+            if (!isShuffleEnabled || newIds != oldUnshuffledIds) {
+                unshuffledPlaylist = if (!isShuffleEnabled) {
+                    uniqueSongs
+                } else {
+                    uniqueSongs.sortedBy { it.title.lowercase() }
+                }
+            }
+            activePlaylist = uniqueSongs
+        }
+        activeSongIndex = safeIdx
         activeTheme = theme
-        syncExoPlayerTimelinePreservingPlayback(uniqueSongs, activeSongIndex)
-        runCatching { com.example.rio_player.widget.RioPlayerWidgetProvider.updateAllWidgets(context) }
+
+        if (playlistOrderChanged || exoTimelineSongIds.isEmpty()) {
+            syncExoPlayerTimelinePreservingPlayback(activePlaylist, activeSongIndex)
+        }
+        if (playlistOrderChanged || themeChanged || indexChanged) {
+            runCatching { com.example.rio_player.widget.RioPlayerWidgetProvider.updateAllWidgets(context) }
+        }
     }
 
     fun updatePlaybackModes(repeatMode: String, isShuffle: Boolean, isCensored: Boolean) {
@@ -1040,6 +1195,7 @@ class AudioPlayerManager(appContext: Context) {
     }
 
     fun pauseImmediately() {
+        val wasPlaying = _isPlaying.value || isAudioActivelyPlayingNow()
         fadeJob?.cancel()
         isTransitioningTrack = false
         if (isUsingFallbackPlayer) {
@@ -1054,6 +1210,9 @@ class AudioPlayerManager(appContext: Context) {
             } catch (_: Exception) {}
         }
         _isPlaying.value = false
+        if (wasPlaying) {
+            checkCinderellaTwelvePauseAchievement()
+        }
         stopProgressTracker()
     }
 
@@ -1190,6 +1349,7 @@ class AudioPlayerManager(appContext: Context) {
                 onPaused?.invoke()
                 return
             }
+            checkCinderellaTwelvePauseAchievement()
             fadeJob = scope.launch {
                 try {
                     val steps = 15
@@ -1221,6 +1381,7 @@ class AudioPlayerManager(appContext: Context) {
             onPaused?.invoke()
             return
         }
+        checkCinderellaTwelvePauseAchievement()
         fadeJob = scope.launch {
             val steps = 15
             val stepDelay = durationMs / steps
@@ -1303,8 +1464,9 @@ class AudioPlayerManager(appContext: Context) {
     }
 
     /**
-     * Seamlessly refreshes the active MediaSession + System Media Notification artwork in-place
-     * (e.g. when Mich Dev changes vinyl pressing) without blocking the Main Thread or interrupting playback.
+     * Refreshes the cached themed artwork off the Main Thread (e.g. when user changes theme or
+     * vinyl pressing) and updates the system media notification without calling `replaceMediaItem()`
+     * mid-playback on ExoPlayer (preventing Xiaomi HyperOS MediaSession / SystemUI stalls).
      */
     @OptIn(UnstableApi::class)
     fun refreshNotificationArtwork() {
@@ -1314,34 +1476,71 @@ class AudioPlayerManager(appContext: Context) {
         val requestedSongId = song.id
         artworkRefreshJob?.cancel()
         artworkRefreshJob = scope.launch {
-            val artworkBytes = ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, requestedTheme)
-                ?: withContext(Dispatchers.Default) {
-                    ThemeArtworkGenerator.generateThemedArtworkBytes(context, song, requestedTheme)
-                }
+            withContext(Dispatchers.Default) {
+                ThemeArtworkGenerator.generateThemedArtworkBytes(context, song, requestedTheme)
+            }
             if (_currentSong.value?.id != requestedSongId || activeTheme != requestedTheme) return@launch
+            exoTimelineArtworkTheme = requestedTheme
             lastNotificationSignature = null
-            exoPlayer?.let { player ->
-                val currentIndex = player.currentMediaItemIndex
-                val currentItem = player.currentMediaItem
-                if (currentIndex >= 0 && currentItem != null && currentItem.mediaId == requestedSongId) {
-                    val updatedMeta = currentItem.mediaMetadata.buildUpon().apply {
-                        if (artworkBytes != null) {
-                            setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            refreshNotification()
+        }
+    }
+
+    private fun drainPendingNotificationOnWorker() {
+        while (true) {
+            val req = pendingNotifRequest.getAndSet(null) ?: break
+            try {
+                val song = req.song
+                if (song != null && song.id.isNotBlank() && song.id != "default") {
+                    val notification = notificationHelper.buildNotification(
+                        song = song,
+                        isPlaying = req.isPlaying,
+                        theme = req.theme,
+                        isCensored = req.isCensored,
+                        mediaSession = mediaSession,
+                        isShuffle = req.isShuffle,
+                        repeatMode = req.repeatMode,
+                        seekStepSeconds = req.seekStepSeconds,
+                        notificationControlMode = req.notificationControlMode
+                    )
+                    MusicPlaybackService.lastNotification = notification
+
+                    // If a newer track/state arrived while building, skip posting stale notification!
+                    if (pendingNotifRequest.get() != null) continue
+
+                    val runningService = MusicPlaybackService.activeInstance
+                    if (runningService != null && MusicPlaybackService.isInForeground) {
+                        runningService.updateForegroundNotification(notification)
+                    } else if (req.isPlaying) {
+                        try {
+                            val serviceIntent = Intent(context, MusicPlaybackService::class.java).apply {
+                                action = MusicPlaybackService.ACTION_START_FOREGROUND
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                ContextCompat.startForegroundService(context, serviceIntent)
+                            } else {
+                                context.startService(serviceIntent)
+                            }
+                            notificationHelper.notifyNotification(notification)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Unable to start foreground service", e)
+                            notificationHelper.notifyNotification(notification)
                         }
-                    }.build()
-                    val updatedItem = currentItem.buildUpon()
-                        .setMediaMetadata(updatedMeta)
-                        .build()
-                    isMutatingTimeline = true
-                    try {
-                        player.replaceMediaItem(currentIndex, updatedItem)
-                        exoTimelineArtworkTheme = requestedTheme
-                    } finally {
-                        isMutatingTimeline = false
+                    }
+                } else {
+                    notificationHelper.dismissNotification()
+                    if (MusicPlaybackService.activeInstance != null) {
+                        try {
+                            val serviceIntent = Intent(context, MusicPlaybackService::class.java).apply {
+                                action = MusicPlaybackService.ACTION_STOP_FOREGROUND
+                            }
+                            context.startService(serviceIntent)
+                        } catch (_: Exception) {}
                     }
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Async notification dispatch failed", e)
             }
-            refreshNotification()
         }
     }
 
@@ -1353,58 +1552,56 @@ class AudioPlayerManager(appContext: Context) {
     ) {
         activeTheme = theme
         isCensoredMode = isCensored
+        if (song != null) {
+            updateCurrentExoPlayerMetadata(song)
+        }
         val effectivePlaying = isPlaying || isTransitioningTrack
 
-        if (song != null && song.id.isNotBlank() && song.id != "default") {
-            val notifSignature = "${song.id}|${song.title}|${song.artist}|$effectivePlaying|${theme.name}|$isCensored|$isShuffleEnabled|$repeatModeName|$seekStepSeconds|$notificationControlMode|${MusicPlaybackService.isInForeground}"
-            if (notifSignature == lastNotificationSignature && MusicPlaybackService.lastNotification != null) {
-                return
-            }
-            lastNotificationSignature = notifSignature
+        val notifSignature = if (song != null && song.id.isNotBlank() && song.id != "default") {
+            "${song.id}|${song.title}|${song.artist}|$effectivePlaying|${theme.name}|$isCensored|$isShuffleEnabled|$repeatModeName|$seekStepSeconds|$notificationControlMode|${MusicPlaybackService.isInForeground}"
+        } else {
+            null
+        }
 
-            val notification = notificationHelper.buildNotification(
+        if (notifSignature != null && notifSignature == lastNotificationSignature && MusicPlaybackService.lastNotification != null) {
+            return
+        }
+        lastNotificationSignature = notifSignature
+
+        pendingNotifRequest.set(
+            NotificationDispatchRequest(
                 song = song,
                 isPlaying = effectivePlaying,
                 theme = theme,
                 isCensored = isCensored,
-                mediaSession = mediaSession,
                 isShuffle = isShuffleEnabled,
                 repeatMode = repeatModeName,
                 seekStepSeconds = seekStepSeconds,
-                notificationControlMode = notificationControlMode
+                notificationControlMode = notificationControlMode,
+                signature = notifSignature
             )
-            MusicPlaybackService.lastNotification = notification
+        )
 
-            val runningService = MusicPlaybackService.activeInstance
-            if (runningService != null && MusicPlaybackService.isInForeground) {
-                // Keep foreground alive and update notification in-place (never drop FGS between tracks or brief pauses)
-                runningService.updateForegroundNotification(notification)
-            } else if (effectivePlaying) {
+        if (notifWorkerScheduled.compareAndSet(false, true)) {
+            notifExecutor.execute {
                 try {
-                    val serviceIntent = Intent(context, MusicPlaybackService::class.java).apply {
-                        action = MusicPlaybackService.ACTION_START_FOREGROUND
+                    // Tiny coalescing pause so rapid Next/Prev taps produce 1 Binder IPC instead of N
+                    try {
+                        Thread.sleep(35L)
+                    } catch (_: InterruptedException) {}
+                    drainPendingNotificationOnWorker()
+                } finally {
+                    notifWorkerScheduled.set(false)
+                    if (pendingNotifRequest.get() != null && notifWorkerScheduled.compareAndSet(false, true)) {
+                        notifExecutor.execute {
+                            try {
+                                drainPendingNotificationOnWorker()
+                            } finally {
+                                notifWorkerScheduled.set(false)
+                            }
+                        }
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        ContextCompat.startForegroundService(context, serviceIntent)
-                    } else {
-                        context.startService(serviceIntent)
-                    }
-                    notificationHelper.notifyNotification(notification)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Unable to start foreground service", e)
-                    notificationHelper.notifyNotification(notification)
                 }
-            }
-        } else {
-            lastNotificationSignature = null
-            notificationHelper.dismissNotification()
-            if (MusicPlaybackService.activeInstance != null) {
-                try {
-                    val serviceIntent = Intent(context, MusicPlaybackService::class.java).apply {
-                        action = MusicPlaybackService.ACTION_STOP_FOREGROUND
-                    }
-                    context.startService(serviceIntent)
-                } catch (_: Exception) {}
             }
         }
     }
@@ -1423,25 +1620,36 @@ class AudioPlayerManager(appContext: Context) {
                 return
             }
         }
-        flushListeningStats(forcePersist = true)
+        // Record listening delta in memory without forcing a full JSON disk rewrite on every rapid skip
+        val previousSongId = _currentSong.value?.id
+        flushListeningStats(forcePersist = false)
         statsTrackedSong = song
         statsPendingBufferMs = 0L
         statsSessionAccumulatedMs = 0L
         statsSessionCountedPlay = false
         _currentSong.value = song
+        if (isUiForegroundActive &&
+            song.id.isNotBlank() &&
+            song.id != "default" &&
+            previousSongId != null &&
+            previousSongId != song.id
+        ) {
+            rollPirateTokenOnForegroundSongChange()
+        }
         _currentPositionSeconds.value = (startPositionMs / 1000L).toInt().coerceAtLeast(0)
         activeTheme = theme
         isTransitioningTrack = true
-        currentUri = resolveSongUri(song)
+        currentUri = candidateUri
 
-        val effectiveList = if (activePlaylist.any { it.id == song.id }) {
+        val existingIdx = activePlaylist.indexOfFirst { it.id == song.id }
+        val effectiveList = if (existingIdx >= 0) {
             activePlaylist
         } else {
             val single = listOf(song)
             activePlaylist = single
             single
         }
-        val targetIdx = effectiveList.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        val targetIdx = if (existingIdx >= 0) existingIdx else 0
         activeSongIndex = targetIdx
 
         exoPlayer?.let { player ->
@@ -1449,15 +1657,12 @@ class AudioPlayerManager(appContext: Context) {
             releaseFallbackPlayer()
             player.volume = 1.0f
 
-            val desiredIds = effectiveList.map { it.id }
-            val hasSyncedTimeline = (exoTimelineSongIds == desiredIds && player.mediaItemCount == desiredIds.size)
-
-            if (hasSyncedTimeline) {
-                // INSTANT FAST PATH: Song is already indexed/pre-buffered in ExoPlayer's native timeline!
-                // Zero stop(), zero clearMediaItems(), zero fade-in dip!
+            if (isTargetInsideSyncedWindow(player, effectiveList, targetIdx)) {
+                // INSTANT 0ms FAST PATH: Song is already inside ExoPlayer's bounded sliding window!
+                val localIdx = targetIdx - exoWindowStartIndex
                 isMutatingTimeline = true
                 try {
-                    player.seekTo(targetIdx, startPositionMs.coerceAtLeast(0L))
+                    player.seekTo(localIdx, startPositionMs.coerceAtLeast(0L))
                     applyNativeRepeatMode()
                     if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                         player.prepare()
@@ -1472,19 +1677,23 @@ class AudioPlayerManager(appContext: Context) {
                 } finally {
                     isMutatingTimeline = false
                 }
+                slideExoWindowAroundIfNeeded(player, targetIdx)
             } else {
-                // NEW QUEUE PATH: Load full queue natively for gapless playback across all upcoming tracks
-                // Use 0ms cached artwork immediately on Main Thread; if cache miss, compute off-main-thread asynchronously!
+                // BOUNDED WINDOW PATH: Load at most MAX_EXO_WINDOW_SIZE (9) items around targetIdx
+                // so MediaSession Binder IPC stays tiny (< 120 KB) even with 2,000+ songs!
+                val (winStart, winEnd) = computeExoWindowBounds(effectiveList.size, targetIdx)
+                val windowSongs = effectiveList.subList(winStart, winEnd)
+                val localTarget = targetIdx - winStart
                 val sharedArtwork = ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, theme)
-                val mediaItems = effectiveList.mapIndexed { idx, itemSong ->
-                    val attachArt = kotlin.math.abs(idx - targetIdx) <= 1
-                    buildMediaItem(itemSong, if (attachArt) sharedArtwork else null)
+                val mediaItems = windowSongs.map { itemSong ->
+                    buildMediaItem(itemSong, sharedArtwork)
                 }
 
                 isMutatingTimeline = true
                 try {
-                    player.setMediaItems(mediaItems, targetIdx, startPositionMs.coerceAtLeast(0L))
-                    exoTimelineSongIds = desiredIds
+                    player.setMediaItems(mediaItems, localTarget, startPositionMs.coerceAtLeast(0L))
+                    exoWindowStartIndex = winStart
+                    exoTimelineSongIds = windowSongs.map { it.id }
                     exoTimelineArtworkTheme = if (sharedArtwork != null) theme else null
                     applyNativeRepeatMode()
                     player.prepare()
@@ -1494,15 +1703,11 @@ class AudioPlayerManager(appContext: Context) {
                     isMutatingTimeline = false
                 }
             }
-
-            if (player.audioSessionId > 0) {
-                equalizerManager.initAudioEffects(player.audioSessionId)
-            }
             scheduleSegmentLoopGuard()
         }
 
-        // Update notification AFTER starting audio immediately; if artwork wasn't cached yet, generate off-main-thread
-        if (exoTimelineArtworkTheme != theme) {
+        // Dispatch notification + widgets asynchronously off the Main Thread
+        if (ThemeArtworkGenerator.getCachedThemedArtworkBytes(context, theme) == null) {
             refreshNotificationArtwork()
         } else {
             refreshNotification()
@@ -1567,14 +1772,35 @@ class AudioPlayerManager(appContext: Context) {
     }
 
     fun seekToSeconds(seconds: Int) {
-        _currentPositionSeconds.value = seconds
+        seekToMillis(seconds.coerceAtLeast(0) * 1000L)
+    }
+
+    fun seekToMillis(positionMs: Long) {
+        val safeMs = positionMs.coerceAtLeast(0L)
+        _currentPositionSeconds.value = (safeMs / 1000L).toInt()
         if (isUsingFallbackPlayer) {
             try {
-                fallbackMediaPlayer?.seekTo(seconds * 1000)
+                fallbackMediaPlayer?.seekTo(safeMs.toInt())
             } catch (_: Exception) {}
         } else {
-            exoPlayer?.seekTo((seconds * 1000).toLong())
+            exoPlayer?.seekTo(safeMs)
             scheduleSegmentLoopGuard()
+        }
+    }
+
+    fun getCurrentPositionMs(): Long {
+        return when {
+            isUsingFallbackPlayer -> try {
+                fallbackMediaPlayer?.currentPosition?.toLong()?.coerceAtLeast(0L)
+            } catch (_: Exception) {
+                null
+            } ?: (_currentPositionSeconds.value * 1000L)
+            exoPlayer != null && exoPlayer!!.mediaItemCount > 0 -> try {
+                exoPlayer!!.currentPosition.coerceAtLeast(0L)
+            } catch (_: Exception) {
+                _currentPositionSeconds.value * 1000L
+            }
+            else -> _currentPositionSeconds.value * 1000L
         }
     }
 
@@ -1838,6 +2064,42 @@ class AudioPlayerManager(appContext: Context) {
         }
     }
 
+    private fun checkNewYearsEveTopSongAchievement(song: Song) {
+        if (!PlaybackStateStore.playedTopSongOnDec31Flow.value) {
+            val snapshot = listeningStatsStore.snapshot.value
+            if (RioAchievementsManager.shouldUnlockNewYearsEveTopSong(snapshot, song)) {
+                PlaybackStateStore(context).markPlayedTopSongOnDec31()
+            }
+        }
+        if (!PlaybackStateStore.finalHoursListenedFlow.value &&
+            RioAchievementsManager.shouldUnlockFinalHoursAchievement(song)
+        ) {
+            PlaybackStateStore(context).markFinalHoursListened()
+        }
+        if (!PlaybackStateStore.mexicoIndependenceListenedFlow.value &&
+            RioAchievementsManager.shouldUnlockMexicoIndependenceAchievement(song)
+        ) {
+            PlaybackStateStore(context).markListenedMexicoIndependence()
+        }
+    }
+
+    private fun rollPirateTokenOnForegroundSongChange() {
+        if (!isUiForegroundActive || PlaybackStateStore.pirateTokenFoundFlow.value) return
+        val stateStore = PlaybackStateStore(context)
+        if (!stateStore.hasFoundPirateToken() && RioAchievementsManager.rollForPirateToken()) {
+            stateStore.markPirateTokenFound()
+        }
+    }
+
+    private fun checkCinderellaTwelvePauseAchievement() {
+        val current = _currentSong.value ?: return
+        if (current.id.isBlank() || current.id == "default") return
+        if (PlaybackStateStore.pausedAtTwelveFlow.value) return
+        if (RioAchievementsManager.isCinderellaTwelveWindow()) {
+            PlaybackStateStore(context).markPausedAtTwelve()
+        }
+    }
+
     private fun tickListeningStats(forceFlush: Boolean = false) {
         val activeSong = _currentSong.value
         val reallyPlaying = isAudioActivelyPlayingNow()
@@ -1847,6 +2109,7 @@ class AudioPlayerManager(appContext: Context) {
         if (statsTrackedSong?.id != activeSong?.id) {
             val prevSong = statsTrackedSong
             if (prevSong != null && statsPendingBufferMs > 0L) {
+                checkNewYearsEveTopSongAchievement(prevSong)
                 listeningStatsStore.recordListeningDelta(
                     song = prevSong,
                     deltaMs = statsPendingBufferMs,
@@ -1878,6 +2141,7 @@ class AudioPlayerManager(appContext: Context) {
             if (statsPendingBufferMs >= 5_000L || shouldCountPlay || forceFlush) {
                 val toRecord = statsPendingBufferMs
                 statsPendingBufferMs = 0L
+                checkNewYearsEveTopSongAchievement(activeSong)
                 listeningStatsStore.recordListeningDelta(
                     song = activeSong,
                     deltaMs = toRecord,
@@ -1890,6 +2154,7 @@ class AudioPlayerManager(appContext: Context) {
             if (prevSong != null && statsPendingBufferMs > 0L) {
                 val toRecord = statsPendingBufferMs
                 statsPendingBufferMs = 0L
+                checkNewYearsEveTopSongAchievement(prevSong)
                 listeningStatsStore.recordListeningDelta(
                     song = prevSong,
                     deltaMs = toRecord,
@@ -1914,9 +2179,12 @@ class AudioPlayerManager(appContext: Context) {
         statsLastTickElapsedMs = 0L
         if (tracked != null && tracked.id.isNotBlank() && tracked.id != "default" && statsPendingBufferMs > 0L) {
             val shouldCountPlay = !statsSessionCountedPlay && statsSessionAccumulatedMs >= PLAY_COUNT_THRESHOLD_MS
-            if (shouldCountPlay) statsSessionCountedPlay = true
+            if (shouldCountPlay) {
+                statsSessionCountedPlay = true
+            }
             val toRecord = statsPendingBufferMs
             statsPendingBufferMs = 0L
+            checkNewYearsEveTopSongAchievement(tracked)
             listeningStatsStore.recordListeningDelta(
                 song = tracked,
                 deltaMs = toRecord,
@@ -2009,10 +2277,23 @@ class AudioPlayerManager(appContext: Context) {
     companion object {
         private const val TAG = "AudioPlayerManager"
         private const val PLAY_COUNT_THRESHOLD_MS = 5_000L
+        internal const val EXO_WINDOW_BACK = 2
+        internal const val EXO_WINDOW_AHEAD = 6
+        internal const val MAX_EXO_WINDOW_SIZE = EXO_WINDOW_BACK + 1 + EXO_WINDOW_AHEAD // 9 items max over MediaSession Binder!
         private const val CMD_SEEK_BACK = "com.example.rio_player.CMD_SEEK_BACK"
         private const val CMD_SEEK_FORWARD = "com.example.rio_player.CMD_SEEK_FORWARD"
         private const val CMD_TOGGLE_SHUFFLE = "com.example.rio_player.CMD_TOGGLE_SHUFFLE"
         private const val CMD_TOGGLE_REPEAT = "com.example.rio_player.CMD_TOGGLE_REPEAT"
+
+        internal fun computeExoWindowBounds(playlistSize: Int, targetIndex: Int): Pair<Int, Int> {
+            if (playlistSize <= 0) return 0 to 0
+            if (playlistSize <= MAX_EXO_WINDOW_SIZE) return 0 to playlistSize
+            val safeTarget = targetIndex.coerceIn(0, playlistSize - 1)
+            val maxStart = (playlistSize - MAX_EXO_WINDOW_SIZE).coerceAtLeast(0)
+            val start = (safeTarget - EXO_WINDOW_BACK).coerceIn(0, maxStart)
+            val endExclusive = (start + MAX_EXO_WINDOW_SIZE).coerceAtMost(playlistSize)
+            return start to endExclusive
+        }
         @Volatile
         var instance: AudioPlayerManager? = null
             private set

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -49,8 +50,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -69,15 +72,18 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -92,6 +98,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
@@ -110,6 +117,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
@@ -168,7 +176,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 // [ADMIN_MODULE_START] Borrar este import junto con el paquete com.example.rio_player.admin
-import com.example.rio_player.admin.AdUnlockCatalogButton
 import com.example.rio_player.admin.AdminFloatingButton
 // [ADMIN_MODULE_END]
 import com.example.rio_player.data.AppUpdateManager
@@ -177,18 +184,30 @@ import com.example.rio_player.data.BugReportManager
 import com.example.rio_player.data.GoogleDriveBackupManager
 import com.example.rio_player.data.DetectedProblem
 import com.example.rio_player.data.ListeningStatsSnapshot
+import com.example.rio_player.data.LyricsStore
+import com.example.rio_player.data.MusicCatalogDownloaderEngine
 import com.example.rio_player.data.MusicRepository
+import com.example.rio_player.data.NetworkAccessDecision
+import com.example.rio_player.data.NetworkUsageManager
+import com.example.rio_player.data.OnlinePlaylistStore
 import com.example.rio_player.data.PlaybackStateStore
 import com.example.rio_player.data.PlaylistStore
 import com.example.rio_player.data.ProblemCategory
 import com.example.rio_player.data.ProblemSeverity
 import com.example.rio_player.data.ReleaseInfo
+import com.example.rio_player.data.RioAchievementId
+import com.example.rio_player.data.RioAchievementsManager
+import com.example.rio_player.data.RioRpgProgress
+import com.example.rio_player.data.SmartPlaylistEngine
+import com.example.rio_player.data.SongMetadataOverrideStore
 import com.example.rio_player.data.UpdateCheckResult
 import com.example.rio_player.data.UserProfileManager
 import com.example.rio_player.player.AudioPlayerManager
 import com.example.rio_player.player.EqualizerPreset
 import com.example.rio_player.player.ImportedSongPackage
 import com.example.rio_player.player.MusicPlaybackService
+import com.example.rio_player.player.ShakeAction
+import com.example.rio_player.player.ShakeGestureManager
 import com.example.rio_player.player.SongFileManager
 import com.example.rio_player.player.SongFileOperationResult
 import com.example.rio_player.player.SongPackageIO
@@ -261,6 +280,10 @@ fun MainHomeScreen(
     val profileManager = remember { UserProfileManager(context) }
     val stateStore = remember { PlaybackStateStore(context) }
     val playlistStore = remember { PlaylistStore(context) }
+    val onlinePlaylistStore = remember(isPreview) {
+        if (!isPreview) OnlinePlaylistStore.getInstance(context) else null
+    }
+    val onlineSavedTracks by (onlinePlaylistStore?.tracks?.collectAsState() ?: remember { mutableStateOf(emptyList()) })
 
     val playerManager = remember(isPreview) {
         if (!isPreview) AudioPlayerManager.getInstance(context) else null
@@ -396,6 +419,13 @@ fun MainHomeScreen(
     var isThemesScreenVisible by remember { mutableStateOf(false) }
     var isSeasonsScreenVisible by remember { mutableStateOf(false) }
     var isRioShopVisible by remember { mutableStateOf(false) }
+    var rioShopInitialTab by remember { mutableIntStateOf(RIO_SHOP_TAB_RECOMMENDED) }
+    var isAchievementsScreenVisible by remember { mutableStateOf(false) }
+    var achievementsInitialTab by remember { mutableIntStateOf(ACHIEVEMENTS_TAB_QUESTS) }
+    var isRioWrappedVisible by remember { mutableStateOf(false) }
+    var isCarModeVisible by remember { mutableStateOf(false) }
+    var songToEditMetadata by remember { mutableStateOf<Song?>(null) }
+    var songToCutRingtone by remember { mutableStateOf<Song?>(null) }
     var activeSeason by remember { mutableStateOf(if (isPreview) "CHRISTMAS" else stateStore.getActiveSeason()) }
     var isSnowEnabled by remember { mutableStateOf(if (isPreview) true else stateStore.isSnowEffectEnabled()) }
     var isChristmasMasterEnabled by remember { mutableStateOf(if (isPreview) true else stateStore.isChristmasMasterEnabled()) }
@@ -407,6 +437,34 @@ fun MainHomeScreen(
     val isChristmasWindow = remember { SeasonalEventsManager.isChristmasSeasonActiveByCalendar() }
     val isTempAdminUnlocked = remember { stateStore.isTempAdminThemesUnlocked() }
     val isChristmasActiveEffective = isChristmasMasterEnabled && (isChristmasWindow || isTempAdminUnlocked)
+    val isRioWrappedDecemberVisible = remember(isTempAdminUnlocked) {
+        isRioWrappedDecemberActive(adminSeasonalOverride = isTempAdminUnlocked)
+    }
+    val currentWrappedYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    remember(context, isPreview) {
+        if (!isPreview) {
+            RioAchievementsManager.ensureLoaded(context)
+            com.example.rio_player.player.AppThemeIconManager.ensurePinnedIconLoaded(context)
+        }
+        true
+    }
+    val achievementsState by RioAchievementsManager.state.collectAsState()
+    val liveCustomLyricsCount by LyricsStore.customLyricsCount.collectAsState()
+    val shakeGestureSettings by ShakeGestureManager.settings.collectAsState()
+    LaunchedEffect(context, isPreview) {
+        if (!isPreview) {
+            RioAchievementsManager.ensureLoaded(context)
+            LyricsStore.getCustomLyricsSavedCount(context)
+            ShakeGestureManager.ensureLoaded(context)
+            playerManager?.listeningStatsStore?.ensureSnapshotFresh()
+        }
+    }
+    val equippedBadgeEmoji = achievementsState.equippedAchievement?.badgeEmoji
+    val liveStatsState = playerManager?.listeningStatsStore?.snapshot?.collectAsState()
+    val liveListeningStats = liveStatsState?.value ?: ListeningStatsSnapshot()
+    val decemberListenMs = remember(liveListeningStats, currentWrappedYear) {
+        RioAchievementsManager.getDecemberListenMs(liveListeningStats, currentWrappedYear)
+    }
     val isChristmasPlaylistIconsActive = isChristmasActiveEffective && isChristmasPlaylistIconsEnabled
     val isChristmasFolderIconsActive = isChristmasActiveEffective && isChristmasFolderIconsEnabled
 
@@ -443,6 +501,7 @@ fun MainHomeScreen(
                         showUpdateDialog = true
                     }
                     is UpdateCheckResult.UpToDate -> {
+                        stateStore.markCheckedUpdateUpToDate()
                         toastState.show("Ya tienes la última versión (v${result.currentVersion})")
                     }
                     is UpdateCheckResult.NotConfigured -> {
@@ -531,19 +590,237 @@ fun MainHomeScreen(
         }
     }
 
-    // Synchronize playlists with favoriteSongIds & visibleSongsList (O(S) HashSet lookups)
-    val activePlaylistsList = remember(storedPlaylists, favoriteSongIds, visibleSongsList) {
+    // Online tracks indexed by ID so any Playlist can contain local + online songs seamlessly
+    val onlineSongsById = remember(onlineSavedTracks) {
+        onlineSavedTracks.associate { it.id to it.toSong() }
+    }
+    val allManageableSongsList = remember(visibleSongsList, onlineSavedTracks) {
+        if (onlineSavedTracks.isEmpty()) visibleSongsList
+        else visibleSongsList + onlineSavedTracks.map { it.toSong() }
+    }
+
+    // One-time migration: if user previously saved tracks in the standalone "Playlist Online",
+    // bring them into a real Playlist inside "Tus Listas de Reproducción" so nothing is lost.
+    LaunchedEffect(onlineSavedTracks, isPreview) {
+        if (isPreview || onlineSavedTracks.isEmpty() || playlistStore.hasMigratedStandaloneOnlineTracks()) return@LaunchedEffect
+        val alreadyReferenced = HashSet<String>(favoriteSongIds)
+        for (p in storedPlaylists) alreadyReferenced.addAll(p.songIds)
+        val orphanIds = onlineSavedTracks.map { it.id }.filterNot { alreadyReferenced.contains(it) }
+        if (orphanIds.isNotEmpty()) {
+            val migratedPlaylist = Playlist(
+                id = "online_saved_playlist",
+                name = "Música Online",
+                description = "Canciones online guardadas",
+                songCount = orphanIds.size,
+                gradientColors = listOf(Color(0xFF00B4DB), Color(0xFF0083B0)),
+                songIds = orphanIds,
+                onlineSongCount = orphanIds.size
+            )
+            val updated = storedPlaylists + migratedPlaylist
+            storedPlaylists = updated
+            playlistStore.savePlaylists(updated)
+        }
+        playlistStore.markStandaloneOnlineTracksMigrated()
+    }
+
+    // Synchronize playlists with favoriteSongIds, visibleSongsList & onlineSongsById (O(S) HashSet lookups)
+    val activePlaylistsList = remember(storedPlaylists, favoriteSongIds, visibleSongsList, onlineSongsById) {
         val visibleIds = HashSet<String>(visibleSongsList.size * 2)
         for (song in visibleSongsList) visibleIds.add(song.id)
         storedPlaylists.map { p ->
-            if (p.id == "favorites") {
-                val favIdsList = favoriteSongIds.toList()
-                val favCount = favoriteSongIds.count { visibleIds.contains(it) }
-                p.copy(songIds = favIdsList, songCount = favCount)
-            } else {
-                val resolvedCount = p.songIds.count { visibleIds.contains(it) }
-                p.copy(songCount = resolvedCount)
+            val effectiveIds = if (p.id == "favorites") favoriteSongIds.toList() else p.songIds
+            var resolvedCount = 0
+            var onlineCount = 0
+            for (songId in effectiveIds) {
+                if (visibleIds.contains(songId)) {
+                    resolvedCount++
+                } else if (onlineSongsById.containsKey(songId)) {
+                    resolvedCount++
+                    onlineCount++
+                }
             }
+            p.copy(
+                songIds = effectiveIds,
+                songCount = resolvedCount,
+                onlineSongCount = onlineCount
+            )
+        }
+    }
+
+    val smartPlaylists = remember(visibleSongsList, liveListeningStats, onlineSongsById) {
+        SmartPlaylistEngine.buildSmartPlaylists(
+            librarySongs = visibleSongsList,
+            statsSnapshot = liveListeningStats,
+            onlineSongs = onlineSongsById.values.toList()
+        )
+    }
+
+    val hasIncreasedSpeed = remember(achievementsState) { stateStore.hasIncreasedPlaybackSpeed() }
+    val hasDecreasedSpeed = remember(achievementsState) { stateStore.hasDecreasedPlaybackSpeed() }
+    val liveSharedSong by PlaybackStateStore.sharedSongFlow.collectAsState()
+    val hasSharedSong = liveSharedSong || remember(achievementsState) { stateStore.hasSharedSong() }
+    val livePlayedTopSongOnDec31 by PlaybackStateStore.playedTopSongOnDec31Flow.collectAsState()
+    val hasPlayedTopSongOnDec31 = livePlayedTopSongOnDec31 || remember(achievementsState) { stateStore.hasPlayedTopSongOnDec31() }
+    val liveReportedBug by PlaybackStateStore.reportedBugFlow.collectAsState()
+    val hasReportedBug = liveReportedBug || remember(achievementsState) { stateStore.hasReportedBug() }
+    val liveFoundPirateToken by PlaybackStateStore.pirateTokenFoundFlow.collectAsState()
+    val hasFoundPirateToken = liveFoundPirateToken || remember(achievementsState) { stateStore.hasFoundPirateToken() }
+    val liveOpenedWrapped by PlaybackStateStore.wrappedOpenedFlow.collectAsState()
+    val hasOpenedWrapped = liveOpenedWrapped || remember(achievementsState) { stateStore.hasOpenedWrapped() }
+    val livePausedAtTwelve by PlaybackStateStore.pausedAtTwelveFlow.collectAsState()
+    val hasPausedAtTwelve = livePausedAtTwelve || remember(achievementsState) { stateStore.hasPausedAtTwelve() }
+    val liveListenedFinalHours by PlaybackStateStore.finalHoursListenedFlow.collectAsState()
+    val hasListenedFinalHours = liveListenedFinalHours || remember(achievementsState) { stateStore.hasListenedFinalHours() }
+    val liveWatchedAd by PlaybackStateStore.adWatchedFlow.collectAsState()
+    val hasWatchedAd = liveWatchedAd || remember(achievementsState) { stateStore.hasWatchedAd() }
+    val liveUnlockedMysteryMode by PlaybackStateStore.mysteryModeUnlockedFlow.collectAsState()
+    val hasUnlockedMysteryMode = liveUnlockedMysteryMode || remember(achievementsState) { stateStore.hasUnlockedMysteryMode() }
+    val isMysteryModeUnlocked = hasUnlockedMysteryMode ||
+        achievementsState.claimedIds.contains(RioAchievementId.SECRET_MYSTERY_TREE.name)
+    val liveUsedMysteryInPlaylistOrFolder by PlaybackStateStore.usedMysteryInPlaylistOrFolderFlow.collectAsState()
+    val hasUsedMysteryInPlaylistOrFolder = liveUsedMysteryInPlaylistOrFolder || remember(achievementsState) { stateStore.hasUsedMysteryInPlaylistOrFolder() }
+    val liveChangedUsername by PlaybackStateStore.usernameChangedFlow.collectAsState()
+    val hasChangedUsername = liveChangedUsername || remember(achievementsState) { stateStore.hasChangedUsername() }
+    val liveListenedMexicoIndependence by PlaybackStateStore.mexicoIndependenceListenedFlow.collectAsState()
+    val hasListenedMexicoIndependence = liveListenedMexicoIndependence || remember(achievementsState) { stateStore.hasListenedMexicoIndependence() }
+    val liveShakenToChangeSong by PlaybackStateStore.shakenToChangeSongFlow.collectAsState()
+    val hasShakenToChangeSong = liveShakenToChangeSong || remember(achievementsState) { stateStore.hasShakenToChangeSong() }
+    val liveSearchedOnlyF by PlaybackStateStore.searchedOnlyFFlow.collectAsState()
+    val hasSearchedOnlyF = liveSearchedOnlyF || remember(achievementsState) { stateStore.hasSearchedOnlyF() }
+    val liveCheckedUpdateUpToDate by PlaybackStateStore.checkedUpdateUpToDateFlow.collectAsState()
+    val hasCheckedUpdateUpToDate = liveCheckedUpdateUpToDate || remember(achievementsState) { stateStore.hasCheckedUpdateUpToDate() }
+    val downloadedSongsCount = remember(context, achievementsState) {
+        com.example.rio_player.data.DownloaderTasteProfileStore.getInstance(context).getDownloadedTrackCount()
+    }
+
+    // Real-time Achievement Progress, Claimable Counter Badge, and Steam-style Unlock Popup Queue
+    val liveAchievementProgress = remember(
+        liveListeningStats,
+        storedPlaylists.size,
+        favoriteSongIds.size,
+        liveCustomLyricsCount,
+        downloadedSongsCount,
+        hasIncreasedSpeed,
+        hasDecreasedSpeed,
+        hasSharedSong,
+        hasPlayedTopSongOnDec31,
+        hasReportedBug,
+        hasFoundPirateToken,
+        hasOpenedWrapped,
+        hasPausedAtTwelve,
+        hasListenedFinalHours,
+        hasWatchedAd,
+        isMysteryModeUnlocked,
+        hasUsedMysteryInPlaylistOrFolder,
+        hasChangedUsername,
+        hasListenedMexicoIndependence,
+        hasShakenToChangeSong,
+        hasSearchedOnlyF,
+        hasCheckedUpdateUpToDate,
+        achievementsState,
+        currentWrappedYear
+    ) {
+        RioAchievementsManager.evaluateAll(
+            snapshot = liveListeningStats,
+            playlistsCount = storedPlaylists.size,
+            customLyricsCount = liveCustomLyricsCount,
+            state = achievementsState,
+            year = currentWrappedYear,
+            favoritesCount = favoriteSongIds.size,
+            downloadedSongsCount = downloadedSongsCount,
+            hasIncreasedSpeed = hasIncreasedSpeed,
+            hasDecreasedSpeed = hasDecreasedSpeed,
+            hasSharedSong = hasSharedSong,
+            hasPlayedTopSongOnDec31 = hasPlayedTopSongOnDec31,
+            hasReportedBug = hasReportedBug,
+            hasFoundPirateToken = hasFoundPirateToken,
+            hasOpenedWrapped = hasOpenedWrapped,
+            hasPausedAtTwelve = hasPausedAtTwelve,
+            hasListenedFinalHours = hasListenedFinalHours,
+            hasWatchedAd = hasWatchedAd,
+            hasUnlockedMysteryMode = isMysteryModeUnlocked,
+            hasUsedMysteryInPlaylistOrFolder = hasUsedMysteryInPlaylistOrFolder,
+            hasChangedUsername = hasChangedUsername,
+            hasListenedMexicoIndependence = hasListenedMexicoIndependence,
+            hasShakenToChangeSong = hasShakenToChangeSong,
+            hasSearchedOnlyF = hasSearchedOnlyF,
+            hasCheckedUpdateUpToDate = hasCheckedUpdateUpToDate
+        )
+    }
+    val liveRpgProgress = remember(achievementsState.claimedBonusXp) {
+        RioAchievementsManager.computeRpgProgress(
+            claimedBonusXp = achievementsState.claimedBonusXp
+        )
+    }
+    val claimableAchievementsCount = remember(liveAchievementProgress) {
+        liveAchievementProgress.count { it.isClaimableNow }
+    }
+    val pendingSteamPopups = remember { androidx.compose.runtime.mutableStateListOf<RioAchievementId>() }
+    var activeSteamPopup by remember { mutableStateOf<RioAchievementId?>(null) }
+    var showPirateTokenOverlay by remember { mutableStateOf(false) }
+    var isMysteryTreeRoomActive by remember { mutableStateOf(false) }
+    var pendingMysteryDestinationTab by remember { mutableStateOf<HomeTab?>(null) }
+
+    LaunchedEffect(liveAchievementProgress, achievementsState.notifiedIds, isPreview) {
+        if (!isPreview && RioAchievementsManager.isLoaded) {
+            val newlyUnlocked = RioAchievementsManager.findNewlyUnlockedToNotify(
+                progressList = liveAchievementProgress,
+                notifiedIds = achievementsState.notifiedIds
+            )
+            if (newlyUnlocked.isNotEmpty()) {
+                RioAchievementsManager.markAchievementsNotified(context, newlyUnlocked)
+                newlyUnlocked.forEach { ach ->
+                    if (ach == RioAchievementId.FORTNITE_PIRATE_TOKEN) {
+                        showPirateTokenOverlay = true
+                    } else if (ach == RioAchievementId.SECRET_MYSTERY_TREE && isMysteryTreeRoomActive) {
+                        // Celebrated directly inside MysteryTreeRoomScreen
+                    } else if (!pendingSteamPopups.contains(ach) && activeSteamPopup != ach) {
+                        pendingSteamPopups.add(ach)
+                    }
+                }
+            }
+        }
+    }
+
+    // 1. Dequeue next pending achievement popup when slot is free
+    LaunchedEffect(pendingSteamPopups.size, activeSteamPopup) {
+        if (activeSteamPopup == null && pendingSteamPopups.isNotEmpty()) {
+            activeSteamPopup = pendingSteamPopups.removeAt(0)
+        }
+    }
+
+    // 2. Auto-dismiss the visible popup after 5.5 seconds (6.5s for achievements with custom audio)
+    LaunchedEffect(activeSteamPopup) {
+        val shown = activeSteamPopup ?: return@LaunchedEffect
+        val displayMs = if (shown.unlockSoundResName != null) 6500L else 5500L
+        delay(displayMs)
+        if (activeSteamPopup == shown) {
+            activeSteamPopup = null
+        }
+    }
+
+    fun pruneUnusedOnlineTracks(updatedPlaylists: List<Playlist>, updatedFavorites: Set<String>) {
+        val store = onlinePlaylistStore ?: return
+        val referencedIds = HashSet<String>(updatedFavorites)
+        for (p in updatedPlaylists) referencedIds.addAll(p.songIds)
+        store.pruneUnreferencedTracks(referencedIds)
+    }
+
+    fun openExternalOnlineSong(song: Song) {
+        val targetUrl = song.onlineUrl?.trim().takeIf { !it.isNullOrBlank() } ?: song.streamUrl?.trim()
+        if (targetUrl.isNullOrBlank() || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
+            toastState.show("Enlace online no disponible para \"${song.title}\"")
+            return
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            val sourceLabel = song.onlineSourceLabel?.takeIf { it.isNotBlank() } ?: "Online"
+            toastState.show("Abriendo en $sourceLabel: ${song.title}")
+        }.onFailure {
+            toastState.show("No se pudo abrir el enlace externo")
         }
     }
 
@@ -561,6 +838,8 @@ fun MainHomeScreen(
     }
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var folderPendingCopyToPlaylist by remember { mutableStateOf<Pair<MusicFolder, List<Song>>?>(null) }
+    var folderForNewPlaylistEditor by remember { mutableStateOf<Pair<MusicFolder, List<Song>>?>(null) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
     var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
     var playlistForAddSongs by remember { mutableStateOf<Playlist?>(null) }
@@ -576,6 +855,14 @@ fun MainHomeScreen(
     var isFullPlayerVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedSearchScope by remember { mutableStateOf(SearchScope.ALL) }
+
+    // Secret achievement: "Press F to Pay Respects" when searching ONLY the letter "F"
+    LaunchedEffect(searchQuery, hasSearchedOnlyF) {
+        if (!hasSearchedOnlyF && searchQuery.trim().equals("F", ignoreCase = true)) {
+            delay(1100L)
+            stateStore.markSearchedOnlyF()
+        }
+    }
 
     var repeatMode by remember {
         mutableStateOf(
@@ -604,7 +891,12 @@ fun MainHomeScreen(
         mutableStateOf(
             if (isPreview) SongSortMode.ALPHABETICAL
             else try {
-                SongSortMode.valueOf(stateStore.getSortMode())
+                val restored = SongSortMode.valueOf(stateStore.getSortMode())
+                if (restored == SongSortMode.MYSTERY && !isMysteryModeUnlocked) {
+                    SongSortMode.ALPHABETICAL
+                } else {
+                    restored
+                }
             } catch (_: Exception) {
                 SongSortMode.ALPHABETICAL
             }
@@ -615,7 +907,7 @@ fun MainHomeScreen(
         mutableStateOf(
             if (isPreview) ShuffleMode.OFF
             else when {
-                currentSortMode == SongSortMode.MYSTERY || stateStore.getIsCensoredShuffle() -> ShuffleMode.MYSTERY
+                isMysteryModeUnlocked && (currentSortMode == SongSortMode.MYSTERY || stateStore.getIsCensoredShuffle()) -> ShuffleMode.MYSTERY
                 stateStore.getIsShuffle() || currentSortMode == SongSortMode.RANDOM_SHUFFLE -> ShuffleMode.SHUFFLE
                 else -> ShuffleMode.OFF
             }
@@ -632,7 +924,7 @@ fun MainHomeScreen(
         )
     }
 
-    val isMysteryMode = (shuffleMode == ShuffleMode.MYSTERY) || (currentSortMode == SongSortMode.MYSTERY)
+    val isMysteryMode = isMysteryModeUnlocked && ((shuffleMode == ShuffleMode.MYSTERY) || (currentSortMode == SongSortMode.MYSTERY))
 
     fun buildSequentialQueue(songs: List<Song>, sortMode: SongSortMode): List<Song> {
         val unique = songs.distinctBy { it.id }
@@ -691,7 +983,12 @@ fun MainHomeScreen(
         }
     }
 
-    val applyShuffleMode: (ShuffleMode) -> Unit = { newMode ->
+    val applyShuffleMode: (ShuffleMode) -> Unit = { requestedMode ->
+        val newMode = if (requestedMode == ShuffleMode.MYSTERY && !isMysteryModeUnlocked) {
+            ShuffleMode.OFF
+        } else {
+            requestedMode
+        }
         val sourceSongs = activeQueueSourceSongs?.takeIf { it.isNotEmpty() } ?: visibleSongsList
         val anchorId = currentSong.id.takeIf { it.isNotBlank() && it != "default" }
         shuffleMode = newMode
@@ -736,6 +1033,9 @@ fun MainHomeScreen(
     }
 
     val onSelectSortMode: (SongSortMode) -> Unit = { mode ->
+        if (mode == SongSortMode.MYSTERY && !isMysteryModeUnlocked) {
+            toastState.show("🔒 ??? — Modo secreto bloqueado")
+        } else {
         val sourceSongs = activeQueueSourceSongs?.takeIf { it.isNotEmpty() } ?: visibleSongsList
         currentSortMode = mode
         stateStore.saveSortMode(mode.name)
@@ -772,10 +1072,44 @@ fun MainHomeScreen(
             }
         }
         toastState.show(mode.snackbarText)
+        }
     }
 
     val onCycleSortMode: () -> Unit = {
-        onSelectSortMode(currentSortMode.next())
+        onSelectSortMode(currentSortMode.next(includeMystery = isMysteryModeUnlocked))
+    }
+
+    LaunchedEffect(isMysteryModeUnlocked) {
+        if (!isMysteryModeUnlocked && (currentSortMode == SongSortMode.MYSTERY || shuffleMode == ShuffleMode.MYSTERY)) {
+            applyShuffleMode(ShuffleMode.OFF)
+        }
+    }
+
+    // Achievement "It's a me, <userName>": using Mystery Mode with a playlist or folder
+    LaunchedEffect(isMysteryMode, selectedFolderDetail, selectedPlaylistDetail, activeQueueSourceSongs) {
+        if (isMysteryMode && !hasUsedMysteryInPlaylistOrFolder &&
+            (selectedFolderDetail != null || selectedPlaylistDetail != null || activeQueueSourceSongs != null)
+        ) {
+            stateStore.markUsedMysteryInPlaylistOrFolder()
+        }
+    }
+
+    val forceMysteryTreeOnNav by com.example.rio_player.admin.AdminSessionState.forceMysteryTreeOnNav.collectAsState()
+
+    val handleNavTabSelection: (HomeTab) -> Unit = { tab ->
+        if (!isMysteryTreeRoomActive) {
+            val shouldTrigger = if (forceMysteryTreeOnNav) {
+                tab != selectedTab && !isPreview
+            } else {
+                tab != selectedTab && !isPreview && !isMysteryModeUnlocked && RioAchievementsManager.rollForMysteryTree()
+            }
+            if (shouldTrigger) {
+                pendingMysteryDestinationTab = tab
+                isMysteryTreeRoomActive = true
+            } else {
+                selectedTab = tab
+            }
+        }
     }
 
     val resetQueueToFullLibrary: () -> Unit = {
@@ -829,6 +1163,13 @@ fun MainHomeScreen(
 
         if (isCurrentlyLoadedSong && isSameContext && forceShuffle == null) {
             playerManager?.togglePlayPause(targetSong, selectedTheme)
+        } else if (isSameContext && forceShuffle == null && resolvedShuffle == ShuffleMode.OFF &&
+            effectiveQueue.any { it.id == targetSong.id }
+        ) {
+            // Fast path: switching tracks within the exact same ordered queue without re-sorting the full library!
+            val existingIdx = effectiveQueue.indexOfFirst { it.id == targetSong.id }.coerceAtLeast(0)
+            currentQueueIndex = existingIdx
+            playerManager?.playSong(effectiveQueue[existingIdx], selectedTheme)
         } else {
             val newQueue = if (resolvedShuffle != ShuffleMode.OFF) {
                 buildShuffledQueue(normalizedSource, anchorSongId = targetSong.id)
@@ -864,7 +1205,6 @@ fun MainHomeScreen(
         if (effectiveQueue.isNotEmpty()) {
             val safeIdx = targetIndex.coerceIn(0, effectiveQueue.lastIndex)
             currentQueueIndex = safeIdx
-            syncPlayerQueueAndModes(effectiveQueue, safeIdx)
             playerManager?.playSong(effectiveQueue[safeIdx], selectedTheme)
         }
     }
@@ -886,7 +1226,6 @@ fun MainHomeScreen(
                     if (curIdx < effectiveQueue.lastIndex) {
                         val nextIdx = curIdx + 1
                         currentQueueIndex = nextIdx
-                        syncPlayerQueueAndModes(effectiveQueue, nextIdx)
                         playerManager?.playSong(effectiveQueue[nextIdx], selectedTheme)
                     }
                 }
@@ -895,7 +1234,6 @@ fun MainHomeScreen(
                     if (curIdx < effectiveQueue.lastIndex) {
                         val nextIdx = curIdx + 1
                         currentQueueIndex = nextIdx
-                        syncPlayerQueueAndModes(effectiveQueue, nextIdx)
                         playerManager?.playSong(effectiveQueue[nextIdx], selectedTheme)
                     } else if (shuffleMode != ShuffleMode.OFF && effectiveQueue.size > 1) {
                         // Start a brand-new shuffled cycle without repeating the track that just ended
@@ -907,7 +1245,6 @@ fun MainHomeScreen(
                         playerManager?.playSong(reshuffled[0], selectedTheme)
                     } else {
                         currentQueueIndex = 0
-                        syncPlayerQueueAndModes(effectiveQueue, 0)
                         playerManager?.playSong(effectiveQueue[0], selectedTheme)
                     }
                 }
@@ -926,7 +1263,6 @@ fun MainHomeScreen(
             val curIdx = currentQueueIndex.coerceIn(0, effectiveQueue.lastIndex)
             val prevIdx = if (curIdx > 0) curIdx - 1 else effectiveQueue.lastIndex
             currentQueueIndex = prevIdx
-            syncPlayerQueueAndModes(effectiveQueue, prevIdx)
             playerManager?.playSong(effectiveQueue[prevIdx], selectedTheme)
         }
     }
@@ -1293,8 +1629,9 @@ fun MainHomeScreen(
         }
     }
 
-    // Keep background AudioPlayerManager playlist, modes, and theme in sync for autonomous background playback
-    LaunchedEffect(effectiveQueue, safeQueueIndex, selectedTheme, repeatMode, shuffleMode, isMysteryMode, seekStepSeconds, notificationControlMode) {
+    // Keep background AudioPlayerManager playlist, modes, and theme in sync ONLY when queue/modes/theme
+    // actually change — NOT on every safeQueueIndex increment (eliminates redundant Main-Thread queue syncs on skip!)
+    LaunchedEffect(effectiveQueue, selectedTheme, repeatMode, shuffleMode, isMysteryMode, seekStepSeconds, notificationControlMode) {
         if (!isPreview) {
             playerManager?.updateSeekStepSeconds(seekStepSeconds)
             playerManager?.updateNotificationControlMode(notificationControlMode)
@@ -1447,8 +1784,9 @@ fun MainHomeScreen(
         playerManager?.onQueueReshuffledListener = { newQueue, newIdx -> latestOnQueueReshuffled(newQueue, newIdx) }
     }
 
-    // Sync System Background Media Notification & Lock Screen Controls when theme/mode changes
-    LaunchedEffect(currentSong, isPlaying, selectedTheme, isMysteryMode) {
+    // Sync System Background Media Notification ONLY when theme or mystery mode changes
+    // (AudioPlayerManager already updates the notification asynchronously on every song/play-state change!)
+    LaunchedEffect(selectedTheme, isMysteryMode) {
         if (!isPreview && effectiveQueue.isNotEmpty() && (isPlaying || MusicPlaybackService.isInForeground)) {
             playerManager?.updateNotification(
                 song = currentSong,
@@ -1590,6 +1928,58 @@ fun MainHomeScreen(
         }
     }
 
+    // Lifecycle-scoped Accelerometer Shake Gesture listener (zero sensor usage when disabled!)
+    val latestShakeSettings by androidx.compose.runtime.rememberUpdatedState(shakeGestureSettings)
+    val latestShakeActionHandler by androidx.compose.runtime.rememberUpdatedState(newValue = {
+        when (latestShakeSettings.action) {
+            ShakeAction.NEXT_SONG -> {
+                playNextInQueue()
+                stateStore.markShakenToChangeSong()
+                toastState.show("📳 Siguiente canción")
+            }
+            ShakeAction.PREVIOUS_SONG -> {
+                playPreviousInQueue()
+                stateStore.markShakenToChangeSong()
+                toastState.show("📳 Canción anterior")
+            }
+            ShakeAction.PLAY_PAUSE -> {
+                playerManager?.togglePlayPause(currentSong, selectedTheme)
+                toastState.show(if (isPlaying) "📳 Pausado" else "📳 Reproduciendo")
+            }
+            ShakeAction.SHUFFLE_RANDOM -> {
+                if (visibleSongsList.isNotEmpty()) {
+                    val randomSong = visibleSongsList.random()
+                    selectSongFromLibrary(randomSong)
+                    stateStore.markShakenToChangeSong()
+                    toastState.show("📳 Aleatoria: ${randomSong.title}")
+                }
+            }
+            ShakeAction.TOGGLE_FAVORITE -> {
+                val nextFav = !favoriteSongIds.contains(currentSong.id)
+                val updatedFavs = if (nextFav) favoriteSongIds + currentSong.id else favoriteSongIds - currentSong.id
+                favoriteSongIds = updatedFavs
+                playlistStore.saveFavoriteSongIds(updatedFavs)
+                toastState.show(if (nextFav) "📳 Añadida a Favoritos ❤️" else "📳 Quitada de Favoritos")
+            }
+            ShakeAction.OPEN_CAR_MODE -> {
+                isCarModeVisible = true
+                toastState.show("📳 Modo Auto activado 🚗")
+            }
+        }
+    })
+    DisposableEffect(context, isPreview, shakeGestureSettings.enabled) {
+        if (isPreview || !shakeGestureSettings.enabled) {
+            onDispose {}
+        } else {
+            val unregister = ShakeGestureManager.registerListener(
+                context = context,
+                sensitivityProvider = { latestShakeSettings.sensitivity },
+                onShakeDetected = { latestShakeActionHandler() }
+            )
+            onDispose { unregister() }
+        }
+    }
+
     // Handle System Back Gesture/Button smoothly
     androidx.activity.compose.BackHandler(enabled = true) {
         if (showWelcomeOnboarding) {
@@ -1598,6 +1988,10 @@ fun MainHomeScreen(
             showWelcomeOnboarding = false
         } else if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
+        } else if (isCarModeVisible) {
+            isCarModeVisible = false
+        } else if (isRioWrappedVisible) {
+            isRioWrappedVisible = false
         } else if (isFullPlayerVisible) {
             isFullPlayerVisible = false
         } else if (isThemesScreenVisible) {
@@ -1606,6 +2000,8 @@ fun MainHomeScreen(
             isSeasonsScreenVisible = false
         } else if (isRioShopVisible) {
             isRioShopVisible = false
+        } else if (isAchievementsScreenVisible) {
+            isAchievementsScreenVisible = false
         } else if (isDownloaderScreenVisible) {
             isDownloaderScreenVisible = false
         } else if (isRelatedAppsScreenVisible) {
@@ -1637,6 +2033,24 @@ fun MainHomeScreen(
         }
     }
 
+    val isCoveredByOpaqueScreen = isFullPlayerVisible ||
+        isCarModeVisible ||
+        isRioWrappedVisible ||
+        isSettingsScreenVisible ||
+        isEqualizerScreenVisible ||
+        isThemesScreenVisible ||
+        isSeasonsScreenVisible ||
+        isRioShopVisible ||
+        isAchievementsScreenVisible ||
+        isDownloaderScreenVisible ||
+        isRelatedAppsScreenVisible ||
+        isAboutScreenVisible ||
+        selectedFolderDetail != null ||
+        selectedPlaylistDetail != null ||
+        isSplashScreenVisible ||
+        showWelcomeOnboarding ||
+        showUpdateDialog
+
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme,
         typography = activeTypography
@@ -1645,6 +2059,7 @@ fun MainHomeScreen(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         ModalNavigationDrawer(
             drawerState = drawerState,
+            gesturesEnabled = !isCoveredByOpaqueScreen && !isMysteryTreeRoomActive,
             drawerContent = {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Ltr,
@@ -1656,42 +2071,65 @@ fun MainHomeScreen(
                         userName = userName,
                         userAvatar = userAvatar,
                         userAvatarUri = userAvatarUri,
+                        equippedBadgeEmoji = equippedBadgeEmoji,
+                        rpgLevelLabel = "⭐ Nv.${liveRpgProgress.level} • ${liveRpgProgress.rankTitle}",
+                        rpgProgress = liveRpgProgress,
+                        claimableAchievementsCount = claimableAchievementsCount,
                         isChristmasActive = isChristmasActiveEffective,
+                        showRioWrapped = isRioWrappedDecemberVisible,
+                        onOpenLevelsClick = {
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                            achievementsInitialTab = ACHIEVEMENTS_TAB_LEVELS
+                            isAchievementsScreenVisible = true
+                        },
+                        onOpenAchievementsClick = {
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                            achievementsInitialTab = ACHIEVEMENTS_TAB_QUESTS
+                            isAchievementsScreenVisible = true
+                        },
                         onTabSelect = { tab ->
-                            selectedTab = tab
-                            scope.launch { drawerState.close() }
+                            handleNavTabSelection(tab)
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                        },
+                        onCarModeClick = {
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                            isCarModeVisible = true
+                        },
+                        onRioWrappedClick = {
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                            isRioWrappedVisible = true
                         },
                         onThemesClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isThemesScreenVisible = true
                         },
                         onSeasonsClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isSeasonsScreenVisible = true
                         },
                         onSettingsClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isSettingsScreenVisible = true
                         },
                         onEqualizerClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isEqualizerScreenVisible = true
                         },
                         onDownloaderClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isDownloaderScreenVisible = true
                         },
                         onRelatedAppsClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isRelatedAppsScreenVisible = true
                         },
                         onBugReportClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             openBugReport(null)
                         },
                         detectedProblemsCount = recentDetectedProblems.size,
                         onAboutClick = {
-                            scope.launch { drawerState.close() }
+                            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             isAboutScreenVisible = true
                         }
                     )
@@ -1704,21 +2142,6 @@ fun MainHomeScreen(
                 LocalChristmasFolderIconsActive provides isChristmasFolderIconsActive
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Avoid stacking multiple full-screen animated Canvas overlays / clocks / GIFs when Home is covered
-                    val isCoveredByOpaqueScreen = isFullPlayerVisible ||
-                        isSettingsScreenVisible ||
-                        isEqualizerScreenVisible ||
-                        isThemesScreenVisible ||
-                        isSeasonsScreenVisible ||
-                        isRioShopVisible ||
-                        isDownloaderScreenVisible ||
-                        isRelatedAppsScreenVisible ||
-                        isAboutScreenVisible ||
-                        selectedFolderDetail != null ||
-                        selectedPlaylistDetail != null ||
-                        isSplashScreenVisible ||
-                        showWelcomeOnboarding ||
-                        showUpdateDialog
                     val isHomeSurfaceActive = !isCoveredByOpaqueScreen && !isDrawerVisible
                     if (!isCoveredByOpaqueScreen) {
                         CompositionLocalProvider(LocalScreenAnimationsActive provides isHomeSurfaceActive) {
@@ -1729,7 +2152,8 @@ fun MainHomeScreen(
                     CompositionLocalProvider(LocalScreenAnimationsActive provides isHomeSurfaceActive) {
                     Scaffold(
                         topBar = {
-                            Column(modifier = Modifier.background(selectedTheme.surfaceColor.copy(alpha = 0.9f))) {
+                            if (!isMysteryTreeRoomActive) {
+                            Column {
                                 // Top Electric Gradient Bar for N64 and KriX Riolu Themes
                                 if (selectedTheme == PlayerThemeOption.NINTENDO_64) {
                                     Box(
@@ -1764,7 +2188,7 @@ fun MainHomeScreen(
                                                 )
                                             )
                                     )
-                                } else if (selectedTheme == PlayerThemeOption.DEV_KRIS || selectedTheme == PlayerThemeOption.DEV_MICH || selectedTheme == PlayerThemeOption.DEV_TITO) {
+                                } else if (selectedTheme == PlayerThemeOption.DEV_KRIS || selectedTheme == PlayerThemeOption.DEV_MICH || selectedTheme == PlayerThemeOption.DEV_TITO || selectedTheme == PlayerThemeOption.DEV_JOEL) {
                                     DevHomeTopShimmerBar(theme = selectedTheme)
                                 } else if (selectedTheme == PlayerThemeOption.ANGX_DELTARUNE) {
                                     Box(
@@ -1774,6 +2198,17 @@ fun MainHomeScreen(
                                             .background(
                                                 Brush.horizontalGradient(
                                                     listOf(Color(0xFF29B6F6), Color(0xFFFFD600), Color(0xFFFF4DA6), Color(0xFF00E676))
+                                                )
+                                            )
+                                    )
+                                } else if (selectedTheme == PlayerThemeOption.CHRISTMAS_NOEL) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(Color(0xFFC62828), Color(0xFFFFD54F), Color(0xFF2E7D32), Color(0xFFFFD54F), Color(0xFFC62828))
                                                 )
                                             )
                                     )
@@ -1804,28 +2239,16 @@ fun MainHomeScreen(
                                     },
                                     actions = {
                                         IconButton(
-                                            onClick = { isRioShopVisible = true }
+                                            onClick = {
+                                                rioShopInitialTab = RIO_SHOP_TAB_RECOMMENDED
+                                                isRioShopVisible = true
+                                            }
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.ShoppingCart,
                                                 contentDescription = "Rio Shop 🛒",
                                                 tint = selectedTheme.primaryColor,
                                                 modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                isRefreshing = true
-                                                triggerAsyncLibraryScan(true) {
-                                                    isRefreshing = false
-                                                    toastState.show("Biblioteca actualizada")
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Refresh,
-                                                contentDescription = "Actualizar música",
-                                                tint = selectedTheme.textColorPrimary
                                             )
                                         }
                                         IconButton(onClick = { selectedTab = HomeTab.SEARCH }) {
@@ -1852,11 +2275,12 @@ fun MainHomeScreen(
                                 // Header Status Bar (Audio Output Device Selector, Real Battery %, Clock)
                                 HeaderStatusStrip(theme = selectedTheme, isChristmasActive = isChristmasActiveEffective)
                             }
+                            }
                         },
                         bottomBar = {
                             Column {
                                 // Mini Player displayed above Bottom Navigation
-                                if (visibleSongsList.isNotEmpty()) {
+                                if (visibleSongsList.isNotEmpty() && !isMysteryTreeRoomActive) {
                                     MiniPlayer(
                                         song = currentSong,
                                         isPlaying = isPlaying,
@@ -1873,8 +2297,12 @@ fun MainHomeScreen(
                                 // Floating Theme-Adaptive Studio Navigation Dock
                                 RioBottomNavigationBar(
                                     selectedTab = selectedTab,
-                                    onTabSelected = { selectedTab = it },
-                                    theme = selectedTheme
+                                    onTabSelected = handleNavTabSelection,
+                                    theme = selectedTheme,
+                                    isLocked = isMysteryTreeRoomActive,
+                                    onLockedTabTap = {
+                                        toastState.show("🔒 Los botones están sellados... abre el cofre junto al árbol")
+                                    }
                                 )
                             }
                         },
@@ -1886,7 +2314,34 @@ fun MainHomeScreen(
                                 .padding(paddingValues),
                             color = Color.Transparent
                         ) {
-                            when (selectedTab) {
+                            if (isMysteryTreeRoomActive) {
+                                MysteryTreeRoomScreen(
+                                    theme = selectedTheme,
+                                    isAlreadyClaimed = achievementsState.claimedIds.contains(RioAchievementId.SECRET_MYSTERY_TREE.name),
+                                    onChestOpened = {
+                                        stateStore.markMysteryModeUnlocked()
+                                    },
+                                    onContinueAndExit = { activateMysteryMode ->
+                                        stateStore.markMysteryModeUnlocked()
+                                        val claimedNow = RioAchievementsManager.claimAchievement(
+                                            context = context,
+                                            achievement = RioAchievementId.SECRET_MYSTERY_TREE,
+                                            isCurrentlyUnlocked = true
+                                        )
+                                        val destination = pendingMysteryDestinationTab
+                                        pendingMysteryDestinationTab = null
+                                        isMysteryTreeRoomActive = false
+                                        if (destination != null) {
+                                            selectedTab = destination
+                                        }
+                                        if (activateMysteryMode) {
+                                            onSelectSortMode(SongSortMode.MYSTERY)
+                                        } else if (claimedNow) {
+                                            toastState.show("🌳 ¡Has conseguido El Misterio! +${RioAchievementId.SECRET_MYSTERY_TREE.rewardXp} XP ⭐")
+                                        }
+                                    }
+                                )
+                            } else when (selectedTab) {
                                 HomeTab.HOME -> HomeContent(
                                     songs = visibleSongsList,
                                     playlists = activePlaylistsList,
@@ -1897,14 +2352,31 @@ fun MainHomeScreen(
                                     userName = userName,
                                     userAvatar = userAvatar,
                                     userAvatarUri = userAvatarUri,
+                                    equippedBadgeEmoji = equippedBadgeEmoji,
+                                    rpgProgress = liveRpgProgress,
+                                    claimableAchievementsCount = claimableAchievementsCount,
+                                    onOpenLevelsClick = {
+                                        achievementsInitialTab = ACHIEVEMENTS_TAB_LEVELS
+                                        isAchievementsScreenVisible = true
+                                    },
+                                    onOpenAchievementsClick = {
+                                        achievementsInitialTab = ACHIEVEMENTS_TAB_QUESTS
+                                        isAchievementsScreenVisible = true
+                                    },
                                     sortMode = currentSortMode,
+                                    isMysteryModeUnlocked = isMysteryModeUnlocked,
                                     playbackQueue = effectiveQueue,
                                     theme = selectedTheme,
                                     isChristmasActive = isChristmasActiveEffective,
+                                    showRioWrappedBanner = isRioWrappedDecemberVisible,
+                                    wrappedYear = currentWrappedYear,
+                                    decemberListenMs = decemberListenMs,
+                                    onOpenRioWrapped = { isRioWrappedVisible = true },
                                     onRefresh = {
                                         isRefreshing = true
                                         triggerAsyncLibraryScan(true) {
                                             isRefreshing = false
+                                            toastState.show("Biblioteca de música actualizada ✨")
                                         }
                                     },
                                     onRequestPermission = { permissionLauncher.launch(permissionToRequest) },
@@ -1933,11 +2405,23 @@ fun MainHomeScreen(
                                     },
                                     onFolderClick = { folder ->
                                         selectedFolderDetail = folder
+                                    },
+                                    onCopyFolderToPlaylistClick = { folder ->
+                                        val matchingSongs = visibleSongsList.filter { s ->
+                                            s.folderName.equals(folder.name, ignoreCase = true) ||
+                                                s.folderPath.equals(folder.path, ignoreCase = true)
+                                        }.sortedBy { it.title.lowercase() }
+                                        if (matchingSongs.isEmpty()) {
+                                            toastState.show("Esta carpeta no tiene canciones disponibles")
+                                        } else {
+                                            folderPendingCopyToPlaylist = folder to matchingSongs
+                                        }
                                     }
                                 )
 
                                 HomeTab.PLAYLISTS -> PlaylistsContent(
                                     playlists = activePlaylistsList,
+                                    smartPlaylists = smartPlaylists,
                                     theme = selectedTheme,
                                     isGridView = isPlaylistsGridView,
                                     onToggleViewMode = { useGrid ->
@@ -2113,7 +2597,17 @@ fun MainHomeScreen(
                         ThemesScreen(
                             currentTheme = selectedTheme,
                             onThemeSelect = { selectedTheme = it },
-                            onBackClick = { isThemesScreenVisible = false }
+                            onBackClick = { isThemesScreenVisible = false },
+                            onOpenRioShop = {
+                                isThemesScreenVisible = false
+                                achievementsInitialTab = ACHIEVEMENTS_TAB_QUESTS
+                                isAchievementsScreenVisible = true
+                            },
+                            onOpenLevels = {
+                                isThemesScreenVisible = false
+                                achievementsInitialTab = ACHIEVEMENTS_TAB_LEVELS
+                                isAchievementsScreenVisible = true
+                            }
                         )
                     }
 
@@ -2156,7 +2650,64 @@ fun MainHomeScreen(
                     ) {
                         RioShopScreen(
                             currentTheme = selectedTheme,
-                            onBackClick = { isRioShopVisible = false }
+                            onBackClick = { isRioShopVisible = false },
+                            statsSnapshot = liveListeningStats,
+                            playlistsCount = storedPlaylists.size,
+                            favoritesCount = favoriteSongIds.size,
+                            initialTab = rioShopInitialTab,
+                            onApplyTheme = { newTheme ->
+                                selectedTheme = newTheme
+                                stateStore.saveLastTheme(newTheme.name)
+                                playerManager?.refreshNotificationArtwork()
+                                toastState.show("Tema \"${newTheme.title}\" activado ✨")
+                            },
+                            onOpenAchievementsScreen = { targetTab ->
+                                isRioShopVisible = false
+                                achievementsInitialTab = targetTab
+                                isAchievementsScreenVisible = true
+                            }
+                        )
+                    }
+
+                    // Ventana Independiente de Niveles RPG y Logros 🏆 (fuera de Rio Shop)
+                    AnimatedVisibility(
+                        visible = isAchievementsScreenVisible,
+                        enter = slideInHorizontally(initialOffsetX = { it }),
+                        exit = slideOutHorizontally(targetOffsetX = { it })
+                    ) {
+                        RioAchievementsScreen(
+                            currentTheme = selectedTheme,
+                            statsSnapshot = liveListeningStats,
+                            playlistsCount = storedPlaylists.size,
+                            favoritesCount = favoriteSongIds.size,
+                            initialTab = achievementsInitialTab,
+                            onApplyTheme = { newTheme ->
+                                selectedTheme = newTheme
+                                stateStore.saveLastTheme(newTheme.name)
+                                playerManager?.refreshNotificationArtwork()
+                                toastState.show("Tema \"${newTheme.title}\" activado ✨")
+                            },
+                            onBackClick = { isAchievementsScreenVisible = false }
+                        )
+                    }
+
+                    // Experiencia Rio Wrapped (Edición Diciembre)
+                    AnimatedVisibility(
+                        visible = isRioWrappedVisible,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(targetOffsetY = { it })
+                    ) {
+                        RioWrappedScreen(
+                            statsSnapshot = liveListeningStats,
+                            librarySongs = rawSongsList,
+                            userName = userName,
+                            currentTheme = selectedTheme,
+                            onPlaySongClick = { song ->
+                                isRioWrappedVisible = false
+                                selectSongFromLibrary(song)
+                                isFullPlayerVisible = true
+                            },
+                            onBackClick = { isRioWrappedVisible = false }
                         )
                     }
 
@@ -2171,6 +2722,66 @@ fun MainHomeScreen(
                         AudioDownloaderScreen(
                             currentTheme = selectedTheme,
                             playerManager = playerManager,
+                            playlists = activePlaylistsList,
+                            onSaveOnlineTrackToPlaylist = { track, targetPlaylist ->
+                                onlinePlaylistStore?.saveFromDownloadableTrack(track)
+                                if (targetPlaylist.id == "favorites") {
+                                    val updatedFavs = favoriteSongIds + track.id
+                                    favoriteSongIds = updatedFavs
+                                    playlistStore.saveFavoriteSongIds(updatedFavs)
+                                } else {
+                                    val updatedList = storedPlaylists.map { p ->
+                                        if (p.id == targetPlaylist.id) {
+                                            if (p.songIds.contains(track.id)) p
+                                            else {
+                                                val newIds = p.songIds + track.id
+                                                p.copy(songIds = newIds, songCount = newIds.size)
+                                            }
+                                        } else p
+                                    }
+                                    storedPlaylists = updatedList
+                                    playlistStore.savePlaylists(updatedList)
+                                }
+                            },
+                            onRemoveOnlineTrackFromPlaylist = { trackId, targetPlaylist ->
+                                var nextFavs = favoriteSongIds
+                                var nextPlaylists = storedPlaylists
+                                if (targetPlaylist.id == "favorites") {
+                                    nextFavs = favoriteSongIds - trackId
+                                    favoriteSongIds = nextFavs
+                                    playlistStore.saveFavoriteSongIds(nextFavs)
+                                } else {
+                                    nextPlaylists = storedPlaylists.map { p ->
+                                        if (p.id == targetPlaylist.id) {
+                                            val newIds = p.songIds.filterNot { it == trackId }
+                                            p.copy(songIds = newIds, songCount = newIds.size)
+                                        } else p
+                                    }
+                                    storedPlaylists = nextPlaylists
+                                    playlistStore.savePlaylists(nextPlaylists)
+                                }
+                                pruneUnusedOnlineTracks(nextPlaylists, nextFavs)
+                            },
+                            onCreatePlaylistAndAddOnlineTrack = { id, name, description, gradient, coverPath, track ->
+                                onlinePlaylistStore?.saveFromDownloadableTrack(track)
+                                val newPlaylist = Playlist(
+                                    id = id,
+                                    name = name,
+                                    description = description,
+                                    songCount = 1,
+                                    gradientColors = gradient,
+                                    songIds = listOf(track.id),
+                                    coverImagePath = coverPath,
+                                    onlineSongCount = 1
+                                )
+                                val updatedList = storedPlaylists + newPlaylist
+                                storedPlaylists = updatedList
+                                playlistStore.savePlaylists(updatedList)
+                            },
+                            onOpenPlaylistsClick = {
+                                isDownloaderScreenVisible = false
+                                selectedTab = HomeTab.PLAYLISTS
+                            },
                             onBackClick = { isDownloaderScreenVisible = false },
                             onReportBugClick = { problem -> openBugReport(problem) },
                             onDownloadCompleted = {
@@ -2287,6 +2898,13 @@ fun MainHomeScreen(
                                 onAddToPlaylistClick = { song ->
                                     selectedSongToAddToPlaylist = song
                                 },
+                                onCopyFolderToPlaylistClick = { orderedSongs ->
+                                    if (orderedSongs.isEmpty()) {
+                                        toastState.show("Esta carpeta no tiene canciones disponibles")
+                                    } else {
+                                        folderPendingCopyToPlaylist = folder to orderedSongs
+                                    }
+                                },
                                 onSongLongClick = { song ->
                                     songContextMenuPlaylist = null
                                     songForContextMenu = song
@@ -2304,17 +2922,71 @@ fun MainHomeScreen(
                         exit = slideOutHorizontally(targetOffsetX = { it })
                     ) {
                         selectedPlaylistDetail?.let { targetPlaylist ->
-                            val playlist = activePlaylistsList.find { it.id == targetPlaylist.id } ?: targetPlaylist
-                            val playlistSongs = remember(playlist, visibleSongsList, favoriteSongIds) {
-                                if (playlist.id == "favorites") {
-                                    visibleSongsList.filter { favoriteSongIds.contains(it.id) }
+                            val playlist = activePlaylistsList.find { it.id == targetPlaylist.id }
+                                ?: smartPlaylists.find { it.id == targetPlaylist.id }
+                                ?: targetPlaylist
+                            val playlistSongs = remember(playlist, visibleSongsList, favoriteSongIds, onlineSongsById) {
+                                if (playlist.isSmart) {
+                                    val byId = visibleSongsList.associateBy { it.id }
+                                    playlist.songIds.mapNotNull { id -> byId[id] ?: onlineSongsById[id] }
                                 } else {
-                                    val idsSet = playlist.songIds.toHashSet()
-                                    visibleSongsList.filter { idsSet.contains(it.id) }
+                                    val idsSet = if (playlist.id == "favorites") favoriteSongIds else playlist.songIds.toHashSet()
+                                    val localMatches = visibleSongsList.filter { idsSet.contains(it.id) }
+                                    val localIdSet = localMatches.mapTo(HashSet()) { it.id }
+                                    val orderedOnlineIds = if (playlist.id == "favorites") favoriteSongIds.toList() else playlist.songIds
+                                    val onlineMatches = orderedOnlineIds.mapNotNull { id ->
+                                        if (!localIdSet.contains(id)) onlineSongsById[id] else null
+                                    }.distinctBy { it.id }
+                                    localMatches + onlineMatches
                                 }
                             }
 
                             val playlistDisplayLabel = "Playlist: ${cleanPlaylistDisplayName(playlist.name, selectedTheme)}"
+                            val playSelectedFromPlaylist: (Song, List<Song>, ShuffleMode?) -> Unit = { chosenSong, allInPlaylist, forcedShuffle ->
+                                if (chosenSong.isExternalOnlyOnline) {
+                                    openExternalOnlineSong(chosenSong)
+                                } else {
+                                    val playableQueue = allInPlaylist.filterNot { it.isExternalOnlyOnline }
+                                    if (chosenSong.isOnline) {
+                                        val netCheck = NetworkUsageManager.checkNetworkAllowed(context)
+                                        if (netCheck is NetworkAccessDecision.Blocked) {
+                                            toastState.show(NetworkUsageManager.getBlockedMessage(context, netCheck.reason), durationMs = 3600L)
+                                        } else {
+                                            scope.launch {
+                                                val rawStream = chosenSong.streamUrl.orEmpty()
+                                                val resolved = if (rawStream.isNotBlank()) {
+                                                    MusicCatalogDownloaderEngine.fetchDirectAudioStream(rawStream)
+                                                } else null
+                                                val readySong = if (resolved != null && resolved.url.startsWith("http")) {
+                                                    chosenSong.copy(
+                                                        streamUrl = resolved.url,
+                                                        durationSeconds = resolved.durationSeconds
+                                                            ?.takeIf { it > 0 }
+                                                            ?: chosenSong.durationSeconds
+                                                    )
+                                                } else chosenSong
+                                                val readyQueue = playableQueue.map { if (it.id == readySong.id) readySong else it }
+                                                    .ifEmpty { listOf(readySong) }
+                                                playSongWithContext(
+                                                    readySong,
+                                                    readyQueue,
+                                                    playlistDisplayLabel,
+                                                    forcedShuffle,
+                                                    false
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        playSongWithContext(
+                                            chosenSong,
+                                            playableQueue.ifEmpty { listOf(chosenSong) },
+                                            playlistDisplayLabel,
+                                            forcedShuffle,
+                                            false
+                                        )
+                                    }
+                                }
+                            }
                             CompositionLocalProvider(LocalScreenAnimationsActive provides (!isFullPlayerVisible && !isEqualizerScreenVisible)) {
                             PlaylistDetailScreen(
                                 playlist = playlist,
@@ -2327,34 +2999,26 @@ fun MainHomeScreen(
                                 activeCurrentSong = currentSong,
                                 onBackClick = { selectedPlaylistDetail = null },
                                 onSongSelect = { song ->
-                                    playSongWithContext(
-                                        song,
-                                        playlistSongs,
-                                        playlistDisplayLabel,
-                                        null,
-                                        false
-                                    )
+                                    playSelectedFromPlaylist(song, playlistSongs, null)
                                 },
                                 onShufflePlayClick = { list ->
-                                    if (list.isNotEmpty()) {
-                                        playSongWithContext(
-                                            list.random(),
-                                            list,
-                                            playlistDisplayLabel,
-                                            ShuffleMode.SHUFFLE,
-                                            false
-                                        )
-                                        toastState.show("Reproduciendo playlist en aleatorio (${list.size} temas)")
+                                    val playable = list.filterNot { it.isExternalOnlyOnline }
+                                    if (playable.isNotEmpty()) {
+                                        playSelectedFromPlaylist(playable.random(), list, ShuffleMode.SHUFFLE)
+                                        toastState.show("Reproduciendo playlist en aleatorio (${playable.size} temas)")
+                                    } else if (list.isNotEmpty()) {
+                                        openExternalOnlineSong(list.random())
                                     }
                                 },
                                 onEditPlaylistClick = { playlistToEdit = playlist },
                                 onDeletePlaylistClick = { playlistToDelete = playlist },
                                 onAddSongsClick = { playlistForAddSongs = playlist },
                                 onRemoveSongClick = { songToRemove ->
+                                    var nextFavs = favoriteSongIds
                                     if (playlist.id == "favorites") {
-                                        val updatedFavs = favoriteSongIds - songToRemove.id
-                                        favoriteSongIds = updatedFavs
-                                        playlistStore.saveFavoriteSongIds(updatedFavs)
+                                        nextFavs = favoriteSongIds - songToRemove.id
+                                        favoriteSongIds = nextFavs
+                                        playlistStore.saveFavoriteSongIds(nextFavs)
                                     }
                                     val updatedList = storedPlaylists.map { p ->
                                         if (p.id == playlist.id) {
@@ -2364,6 +3028,9 @@ fun MainHomeScreen(
                                     }
                                     storedPlaylists = updatedList
                                     playlistStore.savePlaylists(updatedList)
+                                    if (songToRemove.isOnline) {
+                                        pruneUnusedOnlineTracks(updatedList, nextFavs)
+                                    }
                                     val removedTitle = if (isMysteryMode) "Canción Sorpresa" else songToRemove.title
                                     toastState.show("\"$removedTitle\" quitada de la playlist")
                                 },
@@ -2403,17 +3070,20 @@ fun MainHomeScreen(
                             segmentEndSeconds = segmentEndSeconds,
                             currentTheme = selectedTheme,
                             isCensored = isMysteryMode,
+                            isMysteryModeUnlocked = isMysteryModeUnlocked,
                             favoriteSongIds = favoriteSongIds,
                             queueSourceLabel = activeQueueLabel,
                             onResetQueueToLibrary = if (activeQueueLabel != null) resetQueueToFullLibrary else null,
                             onBackClick = { isFullPlayerVisible = false },
                             onPlayPauseToggle = { playerManager?.togglePlayPause(currentSong, selectedTheme) },
                             onSeek = { seconds -> playerManager?.seekToSeconds(seconds) },
+                            positionMsProvider = { playerManager?.getCurrentPositionMs() ?: 0L },
+                            onSeekMillis = { ms -> playerManager?.seekToMillis(ms) },
                             onPreviousClick = playPreviousInQueue,
                             onNextClick = playNextInQueue,
                             onSongSelect = playAtQueueIndex,
                             onShuffleToggle = {
-                                applyShuffleMode(shuffleMode.next())
+                                applyShuffleMode(shuffleMode.next(includeMystery = isMysteryModeUnlocked))
                             },
                             onPlaybackSpeedChange = { newSpeed ->
                                 val clamped = newSpeed.coerceIn(0.5f, 10.0f)
@@ -2439,6 +3109,15 @@ fun MainHomeScreen(
                             onOpenRioShop = {
                                 isFullPlayerVisible = false
                                 isRioShopVisible = true
+                            },
+                            onOpenCarModeClick = {
+                                isCarModeVisible = true
+                            },
+                            onEditSongMetadataClick = { song ->
+                                songToEditMetadata = song
+                            },
+                            onCutRingtoneClick = { song ->
+                                songToCutRingtone = song
                             },
                             onRepeatToggle = {
                                 val nextMode = when (repeatMode) {
@@ -2569,15 +3248,62 @@ fun MainHomeScreen(
                         )
                     }
 
-                    // Dialog Unificado para Crear o Editar Playlist (incluye portada imagen/GIF)
-                    if (showCreatePlaylistDialog || playlistToEdit != null) {
+                    // Dialog para Copiar Carpeta a una Nueva Playlist o a una Playlist Existente
+                    folderPendingCopyToPlaylist?.let { (sourceFolder, sourceSongs) ->
+                        CopyFolderToPlaylistDialog(
+                            folder = sourceFolder,
+                            folderSongs = sourceSongs,
+                            existingPlaylists = storedPlaylists,
+                            theme = selectedTheme,
+                            onDismiss = { folderPendingCopyToPlaylist = null },
+                            onCreateNewPlaylistFromFolder = {
+                                folderPendingCopyToPlaylist = null
+                                folderForNewPlaylistEditor = sourceFolder to sourceSongs
+                            },
+                            onCopyIntoExistingPlaylist = { targetPlaylist ->
+                                val (updatedPlaylist, addedCount) = PlaylistStore.mergeFolderSongsIntoPlaylist(
+                                    playlist = targetPlaylist,
+                                    folderSongs = sourceSongs
+                                )
+                                if (addedCount > 0) {
+                                    val updatedList = storedPlaylists.map { p ->
+                                        if (p.id == targetPlaylist.id) updatedPlaylist else p
+                                    }
+                                    storedPlaylists = updatedList
+                                    playlistStore.savePlaylists(updatedList)
+                                    if (selectedPlaylistDetail?.id == targetPlaylist.id) {
+                                        selectedPlaylistDetail = updatedPlaylist
+                                    }
+                                    val songWord = if (addedCount == 1) "canción" else "canciones"
+                                    toastState.show("Se agregaron $addedCount $songWord de \"${sourceFolder.name}\" a \"${targetPlaylist.name}\" ✨")
+                                } else {
+                                    toastState.show("Todas las canciones de \"${sourceFolder.name}\" ya estaban en \"${targetPlaylist.name}\"")
+                                }
+                                folderPendingCopyToPlaylist = null
+                            }
+                        )
+                    }
+
+                    // Dialog Unificado para Crear o Editar Playlist (incluye portada imagen/GIF y creación desde carpeta)
+                    if (showCreatePlaylistDialog || playlistToEdit != null || folderForNewPlaylistEditor != null) {
                         val editingTarget = playlistToEdit
+                        val folderSource = if (editingTarget == null) folderForNewPlaylistEditor else null
                         PlaylistEditorDialog(
                             existingPlaylist = editingTarget,
                             theme = selectedTheme,
+                            initialName = folderSource?.first?.name.orEmpty(),
+                            initialDescription = folderSource?.let { (f, list) ->
+                                val label = if (list.size == 1) "1 canción" else "${list.size} canciones"
+                                "Basada en la carpeta ${f.name} ($label)"
+                            }.orEmpty(),
+                            sourceBannerText = folderSource?.let { (f, list) ->
+                                val label = if (list.size == 1) "1 canción" else "${list.size} canciones"
+                                "📁 Se copiarán $label de \"${f.name}\" a esta nueva playlist"
+                            },
                             onDismiss = {
                                 showCreatePlaylistDialog = false
                                 playlistToEdit = null
+                                folderForNewPlaylistEditor = null
                             },
                             onSave = { id, name, description, gradient, coverPath ->
                                 if (editingTarget != null) {
@@ -2598,6 +3324,23 @@ fun MainHomeScreen(
                                     }
                                     playlistToEdit = null
                                     toastState.show("Playlist \"$name\" actualizada")
+                                } else if (folderSource != null) {
+                                    val newPlaylist = PlaylistStore.buildPlaylistFromFolder(
+                                        id = id,
+                                        name = name,
+                                        description = description,
+                                        folderSongs = folderSource.second,
+                                        gradientColors = gradient,
+                                        coverImagePath = coverPath
+                                    )
+                                    val updatedList = storedPlaylists + newPlaylist
+                                    storedPlaylists = updatedList
+                                    playlistStore.savePlaylists(updatedList)
+                                    folderForNewPlaylistEditor = null
+                                    showCreatePlaylistDialog = false
+                                    selectedFolderDetail = null
+                                    selectedPlaylistDetail = newPlaylist
+                                    toastState.show("Playlist \"$name\" creada con ${newPlaylist.songIds.size} canciones 📁✨")
                                 } else {
                                     val newPlaylist = Playlist(
                                         id = id,
@@ -2629,6 +3372,7 @@ fun MainHomeScreen(
                                 val updatedList = storedPlaylists.filterNot { it.id == targetToDelete.id }
                                 storedPlaylists = updatedList
                                 playlistStore.savePlaylists(updatedList)
+                                pruneUnusedOnlineTracks(updatedList, favoriteSongIds)
                                 if (selectedPlaylistDetail?.id == targetToDelete.id) {
                                     selectedPlaylistDetail = null
                                 }
@@ -2649,13 +3393,15 @@ fun MainHomeScreen(
                         }
                         PlaylistAddSongsSheet(
                             playlist = liveTarget,
-                            allSongs = visibleSongsList,
+                            allSongs = allManageableSongsList,
                             currentSongIds = initialIds,
                             theme = selectedTheme,
                             isCensored = isMysteryMode,
                             onDismiss = { playlistForAddSongs = null },
                             onSaveSelection = { selectedIdsSet ->
+                                var nextFavs = favoriteSongIds
                                 if (liveTarget.id == "favorites") {
+                                    nextFavs = selectedIdsSet
                                     favoriteSongIds = selectedIdsSet
                                     playlistStore.saveFavoriteSongIds(selectedIdsSet)
                                 }
@@ -2670,6 +3416,7 @@ fun MainHomeScreen(
                                 }
                                 storedPlaylists = updatedList
                                 playlistStore.savePlaylists(updatedList)
+                                pruneUnusedOnlineTracks(updatedList, nextFavs)
                                 playlistForAddSongs = null
                                 toastState.show("Lista actualizada (${orderedIds.size} canciones)")
                             }
@@ -2704,10 +3451,11 @@ fun MainHomeScreen(
                                 {
                                     songForContextMenu = null
                                     songContextMenuPlaylist = null
+                                    var nextFavs = favoriteSongIds
                                     if (pl.id == "favorites") {
-                                        val updatedFavs = favoriteSongIds - targetSong.id
-                                        favoriteSongIds = updatedFavs
-                                        playlistStore.saveFavoriteSongIds(updatedFavs)
+                                        nextFavs = favoriteSongIds - targetSong.id
+                                        favoriteSongIds = nextFavs
+                                        playlistStore.saveFavoriteSongIds(nextFavs)
                                     }
                                     val updatedList = storedPlaylists.map { p ->
                                         if (p.id == pl.id) {
@@ -2717,6 +3465,9 @@ fun MainHomeScreen(
                                     }
                                     storedPlaylists = updatedList
                                     playlistStore.savePlaylists(updatedList)
+                                    if (targetSong.isOnline) {
+                                        pruneUnusedOnlineTracks(updatedList, nextFavs)
+                                    }
                                     val removedTitle = if (isMysteryMode) "Canción Sorpresa" else targetSong.title
                                     toastState.show("\"$removedTitle\" quitada de la playlist")
                                 }
@@ -2728,6 +3479,16 @@ fun MainHomeScreen(
                                 playlistStore.saveFavoriteSongIds(updatedFavs)
                                 val favTitle = if (isMysteryMode) "Canción Sorpresa" else targetSong.title
                                 toastState.show(if (nextFav) "Añadida \"$favTitle\" a Favoritos" else "\"$favTitle\" quitada de Favoritos")
+                            },
+                            onEditMetadataClick = {
+                                songForContextMenu = null
+                                songContextMenuPlaylist = null
+                                songToEditMetadata = targetSong
+                            },
+                            onCutRingtoneClick = {
+                                songForContextMenu = null
+                                songContextMenuPlaylist = null
+                                songToCutRingtone = targetSong
                             },
                             onRenameClick = {
                                 songForContextMenu = null
@@ -2782,6 +3543,94 @@ fun MainHomeScreen(
                                 songContextMenuPlaylist = null
                                 songToDelete = targetSong
                             }
+                        )
+                    }
+
+                    // Pantalla Completa de Modo Auto / Conducción (Car Mode)
+                    AnimatedVisibility(
+                        visible = isCarModeVisible,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(targetOffsetY = { it })
+                    ) {
+                        val nextCarSong = remember(effectiveQueue, safeQueueIndex) {
+                            if (effectiveQueue.size > 1) {
+                                effectiveQueue[(safeQueueIndex + 1) % effectiveQueue.size]
+                            } else {
+                                null
+                            }
+                        }
+                        CarModeScreen(
+                            song = currentSong,
+                            isPlaying = isPlaying,
+                            positionSecondsFlow = positionSecondsFlow,
+                            fallbackPositionSeconds = 0,
+                            isFavorite = favoriteSongIds.contains(currentSong.id),
+                            shuffleMode = shuffleMode,
+                            repeatState = repeatMode,
+                            theme = selectedTheme,
+                            isCensored = isMysteryMode,
+                            visualizerEngine = visualizerEngine,
+                            playbackSpeed = playbackSpeed,
+                            nextSong = nextCarSong,
+                            onSeek = { seconds -> playerManager?.seekToSeconds(seconds) },
+                            onPlayPauseToggle = { playerManager?.togglePlayPause(currentSong, selectedTheme) },
+                            onPreviousClick = playPreviousInQueue,
+                            onNextClick = playNextInQueue,
+                            onFavoriteToggle = {
+                                val nextFav = !favoriteSongIds.contains(currentSong.id)
+                                val updated = if (nextFav) favoriteSongIds + currentSong.id else favoriteSongIds - currentSong.id
+                                favoriteSongIds = updated
+                                playlistStore.saveFavoriteSongIds(updated)
+                            },
+                            onShuffleToggle = { applyShuffleMode(shuffleMode.next(includeMystery = isMysteryModeUnlocked)) },
+                            onRepeatToggle = {
+                                val nextMode = when (repeatMode) {
+                                    RepeatState.OFF -> RepeatState.ALL
+                                    RepeatState.ALL -> RepeatState.ONE
+                                    RepeatState.ONE -> RepeatState.SEGMENT
+                                    RepeatState.SEGMENT -> RepeatState.OFF
+                                }
+                                repeatMode = nextMode
+                                stateStore.saveRepeatMode(nextMode.name)
+                                playerManager?.updatePlaybackModes(
+                                    repeatMode = nextMode.name,
+                                    isShuffle = (shuffleMode != ShuffleMode.OFF),
+                                    isCensored = (shuffleMode == ShuffleMode.MYSTERY)
+                                )
+                            },
+                            onExitCarMode = { isCarModeVisible = false }
+                        )
+                    }
+
+                    // Sheet: Editor de Metadatos y Portada Personalizada
+                    songToEditMetadata?.let { editTarget ->
+                        SongMetadataEditorSheet(
+                            song = editTarget,
+                            theme = selectedTheme,
+                            onDismiss = { songToEditMetadata = null },
+                            onSaved = { updatedSong ->
+                                rawSongsList = rawSongsList.map { if (it.id == updatedSong.id) updatedSong else it }
+                                activeQueueSourceSongs = activeQueueSourceSongs?.map { if (it.id == updatedSong.id) updatedSong else it }
+                                songToEditMetadata = null
+                                toastState.show("Metadatos y portada guardados ✅")
+                            },
+                            onResetOriginal = { _ ->
+                                songToEditMetadata = null
+                                triggerAsyncLibraryScan(true) {
+                                    toastState.show("Metadatos originales restaurados")
+                                }
+                            }
+                        )
+                    }
+
+                    // Sheet: Cortador de Tonos (Ringtone Maker)
+                    songToCutRingtone?.let { cutTarget ->
+                        RingtoneCutterSheet(
+                            song = cutTarget,
+                            theme = selectedTheme,
+                            onPauseMainPlayer = { playerManager?.pauseImmediately() },
+                            onDismiss = { songToCutRingtone = null },
+                            onRingtoneSavedToast = { msg -> toastState.show(msg) }
                         )
                     }
 
@@ -3105,6 +3954,7 @@ fun MainHomeScreen(
                         isThemesScreenVisible -> "Themes"
                         isSeasonsScreenVisible -> "Seasons"
                         isRioShopVisible -> "RioShop"
+                        isAchievementsScreenVisible -> "Achievements"
                         isDownloaderScreenVisible -> "AudioDownloader"
                         isRelatedAppsScreenVisible -> "RelatedApps"
                         isAboutScreenVisible -> "About"
@@ -3148,6 +3998,7 @@ fun MainHomeScreen(
                                 isThemesScreenVisible = false
                                 isSeasonsScreenVisible = false
                                 isRioShopVisible = false
+                                isAchievementsScreenVisible = false
                                 isDownloaderScreenVisible = false
                                 isRelatedAppsScreenVisible = false
                                 isAboutScreenVisible = false
@@ -3211,6 +4062,7 @@ fun MainHomeScreen(
                         isThemesScreenVisible ||
                         isSeasonsScreenVisible ||
                         isRioShopVisible ||
+                        isAchievementsScreenVisible ||
                         isDownloaderScreenVisible ||
                         isRelatedAppsScreenVisible ||
                         isAboutScreenVisible
@@ -3221,6 +4073,36 @@ fun MainHomeScreen(
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(bottom = if (isSubScreenOverlayOpen) 14.dp else 132.dp)
+                    )
+
+                    // Steam-style Achievement Unlocked Popup (floats in a top-level Popup window above everything!)
+                    SteamAchievementUnlockPopup(
+                        achievement = activeSteamPopup,
+                        theme = selectedTheme,
+                        onClaimNowClick = {
+                            activeSteamPopup = null
+                            isFullPlayerVisible = false
+                            isCarModeVisible = false
+                            achievementsInitialTab = ACHIEVEMENTS_TAB_QUESTS
+                            isAchievementsScreenVisible = true
+                        }
+                    )
+
+                    // Animación mítica especial estilo Fortnite al conseguir el Token Pirata (1/10,000 al cambiar canción)
+                    PirateTokenUnlockOverlay(
+                        visible = showPirateTokenOverlay,
+                        isAlreadyClaimed = achievementsState.claimedIds.contains(RioAchievementId.FORTNITE_PIRATE_TOKEN.name),
+                        theme = selectedTheme,
+                        onClaimNowClick = {
+                            RioAchievementsManager.claimAchievement(
+                                context = context,
+                                achievement = RioAchievementId.FORTNITE_PIRATE_TOKEN,
+                                isCurrentlyUnlocked = true
+                            )
+                            showPirateTokenOverlay = false
+                            toastState.show("🪙 ¡Token Pirata reclamado! +${RioAchievementId.FORTNITE_PIRATE_TOKEN.rewardXp} XP ⭐")
+                        },
+                        onDismiss = { showPirateTokenOverlay = false }
                     )
 
                     val shouldShowSnow = isChristmasActiveEffective && isSnowEnabled
@@ -3250,6 +4132,9 @@ fun MainHomeScreen(
                                 },
                                 onOpenBugReportTest = {
                                     openBugReport(null)
+                                },
+                                onPreviewPirateTokenAnimation = {
+                                    showPirateTokenOverlay = true
                                 },
                                 onShowToast = { msg -> toastState.show(msg) }
                             )
@@ -3434,6 +4319,14 @@ private fun DevHomeTopShimmerBar(theme: PlayerThemeOption) {
                 Color(0xFFF48FB1),
                 Color(0xFFC25E8A)
             )
+            PlayerThemeOption.DEV_JOEL -> listOf(
+                Color(0xFF7A0C26),
+                Color(0xFFB8173D),
+                Color(0xFFE5395B),
+                Color(0xFFFF8FA3),
+                Color(0xFFB8173D),
+                Color(0xFF7A0C26)
+            )
             else -> listOf(
                 Color(0xFF4A00E0),
                 Color(0xFF7C4DFF),
@@ -3495,8 +4388,17 @@ fun SidebarContent(
     userName: String = UserProfileManager.DEFAULT_NAME,
     userAvatar: String = "🎧",
     userAvatarUri: String? = null,
+    equippedBadgeEmoji: String? = null,
+    rpgLevelLabel: String? = null,
+    rpgProgress: RioRpgProgress = RioAchievementsManager.computeRpgProgress(0L),
+    claimableAchievementsCount: Int = 0,
     isChristmasActive: Boolean = false,
+    showRioWrapped: Boolean = false,
+    onOpenLevelsClick: () -> Unit = {},
+    onOpenAchievementsClick: () -> Unit = {},
     onTabSelect: (HomeTab) -> Unit,
+    onCarModeClick: () -> Unit = {},
+    onRioWrappedClick: () -> Unit = {},
     onThemesClick: () -> Unit = {},
     onSeasonsClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
@@ -3509,6 +4411,19 @@ fun SidebarContent(
     modifier: Modifier = Modifier
 ) {
     val customization = currentTheme.getCustomization()
+    val sidebarContext = LocalContext.current
+    val dynamicAppVersion = remember(sidebarContext) {
+        AppUpdateManager.getInstalledVersionName(sidebarContext)
+    }
+    val devThemeShortTag = remember(currentTheme) {
+        when (currentTheme) {
+            PlayerThemeOption.DEV_KRIS -> "KRIS DEV ⚡"
+            PlayerThemeOption.DEV_MICH -> "MICH DEV ★"
+            PlayerThemeOption.DEV_TITO -> "TITO DEV 🌸"
+            PlayerThemeOption.DEV_JOEL -> "JOEL DEV 🐮"
+            else -> null
+        }
+    }
 
     val drawerItemColors = NavigationDrawerItemDefaults.colors(
         selectedContainerColor = currentTheme.primaryColor.copy(alpha = 0.28f),
@@ -3533,8 +4448,9 @@ fun SidebarContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header Card con Avatar, Nombre y Distintivo
+                // Header Card con Avatar, Nombre y Distintivo (toca para abrir Niveles RPG ⭐)
                 Card(
+                    onClick = onOpenLevelsClick,
                     modifier = Modifier.fillMaxWidth(),
                     shape = customization.cardShape,
                     colors = CardDefaults.cardColors(containerColor = currentTheme.primaryColor.copy(alpha = 0.12f))
@@ -3596,6 +4512,17 @@ fun SidebarContent(
                                         )
                                     )
                             )
+                        } else if (currentTheme == PlayerThemeOption.DEV_JOEL) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.5.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D))
+                                        )
+                                    )
+                            )
                         } else {
                             Box(
                                 modifier = Modifier
@@ -3605,145 +4532,174 @@ fun SidebarContent(
                             )
                         }
 
+                        // Zona superior limpia: Avatar (con Nv.) + Nombre + Versión dinámica (y etiqueta Dev compacta)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
-                            UserAvatarView(
-                                avatarEmoji = userAvatar,
-                                avatarUriString = userAvatarUri,
-                                sizeDp = 52,
-                                textSizeSp = 26,
-                                colorFilter = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .then(
-                                        if (currentTheme == PlayerThemeOption.DEV_KRIS) {
-                                            Modifier.border(
-                                                width = 2.dp,
-                                                brush = Brush.sweepGradient(listOf(Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFF7CE8FF), Color(0xFF00F0FF))),
-                                                shape = CircleShape
-                                            )
-                                        } else if (currentTheme == PlayerThemeOption.DEV_MICH) {
-                                            Modifier.border(
-                                                width = 2.dp,
-                                                brush = Brush.sweepGradient(listOf(Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFE040FB), Color(0xFFFF5CFF))),
-                                                shape = CircleShape
-                                            )
-                                        } else if (currentTheme == PlayerThemeOption.DEV_TITO) {
-                                            Modifier.border(
-                                                width = 2.dp,
-                                                brush = Brush.sweepGradient(listOf(Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFA6C9), Color(0xFFFFD6E8))),
-                                                shape = CircleShape
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
+                            Box(contentAlignment = Alignment.Center) {
+                                UserAvatarView(
+                                    avatarEmoji = userAvatar,
+                                    avatarUriString = userAvatarUri,
+                                    sizeDp = 50,
+                                    textSizeSp = 24,
+                                    colorFilter = if (currentTheme == PlayerThemeOption.MICHX_MONOCHROME) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .then(
+                                            when (currentTheme) {
+                                                PlayerThemeOption.DEV_KRIS -> Modifier.border(
+                                                    width = 2.dp,
+                                                    brush = Brush.sweepGradient(listOf(Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFF7CE8FF), Color(0xFF00F0FF))),
+                                                    shape = CircleShape
+                                                )
+                                                PlayerThemeOption.DEV_MICH -> Modifier.border(
+                                                    width = 2.dp,
+                                                    brush = Brush.sweepGradient(listOf(Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFE040FB), Color(0xFFFF5CFF))),
+                                                    shape = CircleShape
+                                                )
+                                                PlayerThemeOption.DEV_TITO -> Modifier.border(
+                                                    width = 2.dp,
+                                                    brush = Brush.sweepGradient(listOf(Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFA6C9), Color(0xFFFFD6E8))),
+                                                    shape = CircleShape
+                                                )
+                                                PlayerThemeOption.DEV_JOEL -> Modifier.border(
+                                                    width = 2.dp,
+                                                    brush = Brush.sweepGradient(listOf(Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFFFD180), Color(0xFFB8173D), Color(0xFFFFB3C1))),
+                                                    shape = CircleShape
+                                                )
+                                                else -> Modifier.border(
+                                                    width = 1.5.dp,
+                                                    color = currentTheme.primaryColor.copy(alpha = 0.65f),
+                                                    shape = CircleShape
+                                                )
+                                            }
+                                        )
+                                        .background(currentTheme.primaryColor.copy(alpha = 0.25f))
+                                )
+                                val onPrimaryBadgeText = if (currentTheme.primaryColor.luminance() > 0.45f) Color.Black else Color.White
+                                Surface(
+                                    color = currentTheme.primaryColor,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, currentTheme.surfaceColor),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .offset(y = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "Nv.${rpgProgress.level}",
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = onPrimaryBadgeText,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 0.5.dp)
                                     )
-                                    .background(currentTheme.primaryColor.copy(alpha = 0.25f))
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (!equippedBadgeEmoji.isNullOrBlank()) "$userName $equippedBadgeEmoji" else userName,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isChristmasActive) {
+                                        Text(
+                                            text = "🎄",
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = userName,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                    text = if (devThemeShortTag != null) {
+                                        "Rio Player v$dynamicAppVersion • $devThemeShortTag"
+                                    } else {
+                                        "Rio Player v$dynamicAppVersion"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFamily = customization.fontFamily
                                     ),
-                                    color = currentTheme.textColorPrimary
+                                    color = currentTheme.primaryColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = currentTheme.primaryColor.copy(alpha = 0.16f),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+
+                        // Franja RPG compacta (tocar la tarjeta abre Niveles)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = currentTheme.primaryColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Rio Nv.${rpgProgress.level} • ${rpgProgress.rankTitle}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.primaryColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Rio Player v0.0.2_Alpha",
+                                    text = "${rpgProgress.pointsIntoCurrentLevel}/${rpgProgress.pointsNeededForNextLevel} RP ›",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = customization.fontFamily
                                     ),
-                                    color = currentTheme.primaryColor
+                                    color = currentTheme.textColorSecondary,
+                                    maxLines = 1
                                 )
-                                if (currentTheme == PlayerThemeOption.DEV_KRIS) {
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Surface(
-                                        color = Color(0xFF00D4FF).copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            Brush.horizontalGradient(listOf(Color(0xFF1A75FF), Color(0xFF00F0FF)))
-                                        )
-                                    ) {
-                                        Text(
-                                            text = "KRIS • AZUL NEÓN ⚡",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFamily = FontFamily.Monospace
-                                            ),
-                                            color = Color(0xFFB8F6FF),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                } else if (currentTheme == PlayerThemeOption.DEV_MICH) {
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Surface(
-                                        color = Color(0xFFE040FB).copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFE040FB), Color(0xFFFFD54F)))
-                                        )
-                                    ) {
-                                        Text(
-                                            text = "MICH • PARTY VINYL ★",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFamily = FontFamily.Monospace
-                                            ),
-                                            color = Color(0xFFFFE082),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                } else if (currentTheme == PlayerThemeOption.DEV_TITO) {
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Surface(
-                                        color = Color(0xFFFFA6C9).copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            Brush.horizontalGradient(listOf(Color(0xFFF48FB1), Color(0xFFFFA6C9), Color(0xFFFFE5B4)))
-                                        )
-                                    ) {
-                                        Text(
-                                            text = "TITO • STARLIGHT 🌸",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFamily = FontFamily.Monospace
-                                            ),
-                                            color = Color(0xFFFFE4F0),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                if (isChristmasActive) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Surface(
-                                        color = Color(0xFFC62828).copy(alpha = 0.35f),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(1.dp, Color(0xFFFF5252).copy(alpha = 0.5f))
-                                    ) {
-                                        Text(
-                                            text = "¡Felices Fiestas! 🎄🎁",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = customization.fontFamily
-                                            ),
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
                             }
+                            LinearProgressIndicator(
+                                progress = { rpgProgress.progressFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape),
+                                color = currentTheme.primaryColor,
+                                trackColor = currentTheme.textColorSecondary.copy(alpha = 0.22f)
+                            )
                         }
                     }
                 }
@@ -3840,6 +4796,103 @@ fun SidebarContent(
                         shape = customization.cardShape,
                         colors = drawerItemColors
                     )
+
+                    // Modo Auto / Conducción 🚗
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                tr("Modo Auto", "Car Mode"),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = customization.fontFamily)
+                            )
+                        },
+                        selected = false,
+                        onClick = onCarModeClick,
+                        icon = { Icon(imageVector = Icons.Default.DirectionsCar, contentDescription = tr("Modo Auto", "Car Mode")) },
+                        shape = customization.cardShape,
+                        colors = drawerItemColors
+                    )
+
+                    // Logros RPG (acceso directo a la ventana independiente de Logros)
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                tr("Logros", "Achievements"),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = customization.fontFamily)
+                            )
+                        },
+                        badge = {
+                            val badgeTextOnPrimary = if (currentTheme.primaryColor.luminance() > 0.45f) Color.Black else Color.White
+                            if (claimableAchievementsCount > 0) {
+                                Surface(
+                                    color = currentTheme.primaryColor,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "$claimableAchievementsCount",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = badgeTextOnPrimary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    color = currentTheme.primaryColor.copy(alpha = 0.25f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Nv.${rpgProgress.level}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.primaryColor,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        },
+                        selected = false,
+                        onClick = onOpenAchievementsClick,
+                        icon = { Icon(imageVector = Icons.Default.EmojiEvents, contentDescription = tr("Logros", "Achievements")) },
+                        shape = customization.cardShape,
+                        colors = drawerItemColors
+                    )
+
+                    // Rio Wrapped (visible en Diciembre)
+                    if (showRioWrapped) {
+                        NavigationDrawerItem(
+                            label = {
+                                Text(
+                                    "Rio Wrapped",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = customization.fontFamily)
+                                )
+                            },
+                            badge = {
+                                Surface(
+                                    color = currentTheme.primaryColor.copy(alpha = 0.25f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "DIC",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = currentTheme.primaryColor,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            },
+                            selected = false,
+                            onClick = onRioWrappedClick,
+                            icon = { Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = "Rio Wrapped") },
+                            shape = customization.cardShape,
+                            colors = drawerItemColors
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = currentTheme.primaryColor.copy(alpha = 0.15f))
@@ -3994,6 +5047,216 @@ fun SidebarContent(
     }
 }
 
+@Composable
+private fun HomeWelcomeRpgHeader(
+    userName: String,
+    userAvatar: String,
+    userAvatarUri: String?,
+    equippedBadgeEmoji: String?,
+    rpgProgress: RioRpgProgress,
+    claimableAchievementsCount: Int,
+    theme: PlayerThemeOption,
+    onOpenLevelsClick: () -> Unit,
+    onOpenAchievementsClick: () -> Unit
+) {
+    val customization = theme.getCustomization()
+    val onPrimaryColor = if (theme.primaryColor.luminance() > 0.45f) Color.Black else Color.White
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Avatar clickable -> abre directamente la sección de Niveles RPG
+            Box(
+                modifier = Modifier.clickable(onClick = onOpenLevelsClick),
+                contentAlignment = Alignment.Center
+            ) {
+                UserAvatarView(
+                    avatarEmoji = userAvatar,
+                    avatarUriString = userAvatarUri,
+                    sizeDp = 56,
+                    textSizeSp = 26,
+                    colorFilter = if (theme == PlayerThemeOption.MICHX_MONOCHROME) {
+                        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .border(
+                            width = 2.dp,
+                            color = theme.primaryColor.copy(alpha = 0.78f),
+                            shape = CircleShape
+                        )
+                        .background(theme.primaryColor.copy(alpha = 0.25f))
+                )
+                Surface(
+                    color = theme.primaryColor,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.2.dp, theme.surfaceColor),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 6.dp)
+                ) {
+                    Text(
+                        text = "Nv.${rpgProgress.level}",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = onPrimaryColor,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (!equippedBadgeEmoji.isNullOrBlank()) {
+                        "¡Hola de nuevo, $userName $equippedBadgeEmoji!"
+                    } else {
+                        "¡Hola de nuevo, $userName!"
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = customization.fontFamily),
+                    color = theme.textColorSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "¿Qué deseas escuchar hoy?",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = customization.fontFamily
+                    ),
+                    color = if (theme.isSpecialTheme) theme.primaryColor else theme.textColorPrimary
+                )
+            }
+        }
+
+        // Barra compacta de Nivel RPG (toca para abrir Niveles) + Acceso directo a Logros (colores del tema)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = onOpenLevelsClick,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+                color = theme.cardContainerColor.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.48f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = theme.primaryColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Rio Nv.${rpgProgress.level} • ${rpgProgress.rankTitle}",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = customization.fontFamily
+                                ),
+                                color = theme.primaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${rpgProgress.pointsIntoCurrentLevel}/${rpgProgress.pointsNeededForNextLevel} RP",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = theme.textColorSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { rpgProgress.progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = theme.primaryColor,
+                        trackColor = theme.textColorSecondary.copy(alpha = 0.22f)
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenAchievementsClick,
+                shape = RoundedCornerShape(14.dp),
+                color = if (claimableAchievementsCount > 0) {
+                    theme.primaryColor.copy(alpha = 0.22f)
+                } else {
+                    theme.cardContainerColor.copy(alpha = 0.72f)
+                },
+                border = BorderStroke(
+                    width = if (claimableAchievementsCount > 0) 1.4.dp else 1.dp,
+                    color = theme.primaryColor.copy(alpha = if (claimableAchievementsCount > 0) 0.9f else 0.5f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = tr("Logros", "Achievements"),
+                        tint = theme.primaryColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = tr("Logros", "Achievements"),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = if (claimableAchievementsCount > 0) {
+                            theme.primaryColor
+                        } else {
+                            theme.textColorPrimary
+                        },
+                        maxLines = 1
+                    )
+                    if (claimableAchievementsCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = theme.primaryColor
+                        ) {
+                            Text(
+                                text = if (claimableAchievementsCount > 9) "9+" else "$claimableAchievementsCount",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                color = onPrimaryColor,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 0.5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
@@ -4006,10 +5269,20 @@ fun HomeContent(
     userName: String = UserProfileManager.DEFAULT_NAME,
     userAvatar: String = "🎧",
     userAvatarUri: String? = null,
+    equippedBadgeEmoji: String? = null,
+    rpgProgress: RioRpgProgress = RioAchievementsManager.computeRpgProgress(0L),
+    claimableAchievementsCount: Int = 0,
+    onOpenLevelsClick: () -> Unit = {},
+    onOpenAchievementsClick: () -> Unit = {},
     sortMode: SongSortMode = SongSortMode.ALPHABETICAL,
+    isMysteryModeUnlocked: Boolean = true,
     playbackQueue: List<Song> = songs,
     theme: PlayerThemeOption = PlayerThemeOption.NEON_PURPLE,
     isChristmasActive: Boolean = false,
+    showRioWrappedBanner: Boolean = false,
+    wrappedYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
+    decemberListenMs: Long = 0L,
+    onOpenRioWrapped: () -> Unit = {},
     onRefresh: () -> Unit,
     onRequestPermission: () -> Unit,
     onSongSelect: (Song) -> Unit,
@@ -4099,36 +5372,29 @@ fun HomeContent(
                 }
             }
 
-            // Welcome Header with Personalized User Name and Avatar
+            // Welcome Header with Personalized User Name, Clickable Avatar -> Niveles ⭐, RPG Level Bar & Logros 🏆 Shortcut
             item {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    UserAvatarView(
-                        avatarEmoji = userAvatar,
-                        avatarUriString = userAvatarUri,
-                        sizeDp = 52,
-                        textSizeSp = 26,
-                        colorFilter = if (theme == PlayerThemeOption.MICHX_MONOCHROME) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                        modifier = Modifier.clip(CircleShape).background(theme.primaryColor.copy(alpha = 0.25f))
+                HomeWelcomeRpgHeader(
+                    userName = userName,
+                    userAvatar = userAvatar,
+                    userAvatarUri = userAvatarUri,
+                    equippedBadgeEmoji = equippedBadgeEmoji,
+                    rpgProgress = rpgProgress,
+                    claimableAchievementsCount = claimableAchievementsCount,
+                    theme = theme,
+                    onOpenLevelsClick = onOpenLevelsClick,
+                    onOpenAchievementsClick = onOpenAchievementsClick
+                )
+            }
+
+            if (showRioWrappedBanner) {
+                item(key = "rio_wrapped_december_banner") {
+                    RioWrappedDecemberBannerCard(
+                        year = wrappedYear,
+                        decemberListenMs = decemberListenMs,
+                        theme = theme,
+                        onOpenWrappedClick = onOpenRioWrapped
                     )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = "¡Hola de nuevo, $userName!",
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = customization.fontFamily),
-                            color = theme.textColorSecondary
-                        )
-                        Text(
-                            text = "¿Qué deseas escuchar hoy?",
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = customization.fontFamily
-                            ),
-                            color = if (theme.isSpecialTheme) theme.primaryColor else theme.textColorPrimary
-                        )
-                    }
                 }
             }
 
@@ -4299,7 +5565,9 @@ fun HomeContent(
                             onDismissRequest = { isSortMenuExpanded = false },
                             modifier = Modifier.background(theme.cardContainerColor)
                         ) {
-                            SongSortMode.entries.forEach { mode ->
+                            SongSortMode.entries
+                                .filter { it != SongSortMode.MYSTERY || isMysteryModeUnlocked }
+                                .forEach { mode ->
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4319,46 +5587,6 @@ fun HomeContent(
                                         isSortMenuExpanded = false
                                         onSelectSortMode(mode)
                                     }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Banner explicativo si el Modo Misterioso esta activo
-            if (sortMode == SongSortMode.MYSTERY) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .clickable { onSelectSortMode(SongSortMode.ALPHABETICAL) },
-                        shape = customization.cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = theme.primaryColor.copy(alpha = 0.2f)
-                        ),
-                        border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("❓", fontSize = 22.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Modo Misterioso Activo (Canciones Sorpresa)",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = theme.textColorPrimary
-                                )
-                                Text(
-                                    text = "Toca aquí para desactivarlo y ver los nombres reales de tus canciones.",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
-                                    color = theme.textColorSecondary
                                 )
                             }
                         }
@@ -4495,7 +5723,8 @@ fun FoldersContent(
     theme: PlayerThemeOption = PlayerThemeOption.NEON_PURPLE,
     isGridView: Boolean = true,
     onToggleViewMode: (Boolean) -> Unit = {},
-    onFolderClick: (MusicFolder) -> Unit
+    onFolderClick: (MusicFolder) -> Unit,
+    onCopyFolderToPlaylistClick: (MusicFolder) -> Unit = {}
 ) {
     val customization = theme.getCustomization()
     val isChristmasFolderActive = LocalChristmasFolderIconsActive.current
@@ -4612,6 +5841,26 @@ fun FoldersContent(
                                 iconSize = 42.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
+
+                            Surface(
+                                onClick = { onCopyFolderToPlaylistClick(folder) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(32.dp),
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        contentDescription = "Copiar carpeta a playlist",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
 
                             Surface(
                                 modifier = Modifier
@@ -4823,6 +6072,20 @@ fun FoldersContent(
                                 color = theme.textColorSecondary
                             )
                         }
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        IconButton(
+                            onClick = { onCopyFolderToPlaylistClick(folder) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                contentDescription = "Copiar carpeta a playlist",
+                                tint = theme.primaryColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -4833,6 +6096,7 @@ fun FoldersContent(
 @Composable
 fun PlaylistsContent(
     playlists: List<Playlist>,
+    smartPlaylists: List<Playlist> = emptyList(),
     theme: PlayerThemeOption = PlayerThemeOption.NEON_PURPLE,
     isGridView: Boolean = true,
     onToggleViewMode: (Boolean) -> Unit = {},
@@ -4867,10 +6131,22 @@ fun PlaylistsContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val onlinePlaylistsCount = remember(playlists) { playlists.count { it.hasOnlineSongs } }
+                val playlistsSubtitle = remember(playlists.size, onlinePlaylistsCount) {
+                    buildString {
+                        append(if (playlists.size == 1) "1 playlist guardada" else "${playlists.size} playlists guardadas")
+                        if (onlinePlaylistsCount > 0) {
+                            append(" • ")
+                            append(if (onlinePlaylistsCount == 1) "1 con música online" else "$onlinePlaylistsCount con música online")
+                        }
+                    }
+                }
                 Text(
-                    text = if (playlists.size == 1) "1 playlist guardada" else "${playlists.size} playlists guardadas",
+                    text = playlistsSubtitle,
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = customization.fontFamily),
-                    color = theme.textColorSecondary
+                    color = theme.textColorSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -4895,7 +6171,88 @@ fun PlaylistsContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Automatic Smart Playlists Strip (Listas Inteligentes)
+        if (smartPlaylists.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = theme.primaryColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Listas Inteligentes Automáticas",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = theme.primaryColor
+                    )
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(end = 6.dp)
+                ) {
+                    items(smartPlaylists, key = { it.id }) { smart ->
+                        Surface(
+                            onClick = { onPlaylistClick(smart) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = theme.cardContainerColor.copy(alpha = 0.92f),
+                            border = BorderStroke(1.2.dp, smart.gradientColors.first().copy(alpha = 0.65f)),
+                            modifier = Modifier.width(168.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        Brush.linearGradient(
+                                            smart.gradientColors.map { it.copy(alpha = 0.24f) }
+                                        )
+                                    )
+                                    .padding(12.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = smart.name,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${smart.songCount} ${if (smart.songCount == 1) "canción" else "canciones"}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.primaryColor
+                                    )
+                                    Text(
+                                        text = smart.description.removePrefix("Automática • "),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.textColorSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         if (playlists.isEmpty()) {
             Box(
@@ -4996,6 +6353,18 @@ fun PlaylistsContent(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                // Top-left Online badge whenever playlist contains at least 1 online song
+                                if (playlist.hasOnlineSongs) {
+                                    OnlinePlaylistBadgePill(
+                                        theme = theme,
+                                        overImage = true,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(8.dp)
+                                    )
+                                }
+
                                 // Top-right frosted options button (Edit / Delete)
                                 Box(
                                     modifier = Modifier
@@ -5083,7 +6452,7 @@ fun PlaylistsContent(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones",
+                                    text = formatPlaylistSongCountSubtitle(playlist),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = customization.fontFamily),
                                     color = theme.textColorSecondary,
                                     maxLines = 1,
@@ -5129,19 +6498,28 @@ fun PlaylistsContent(
                             Spacer(modifier = Modifier.width(14.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = rowDisplayName,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = theme.textColorPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = rowDisplayName,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (playlist.hasOnlineSongs) {
+                                        OnlinePlaylistBadgePill(theme = theme, compact = true)
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones",
+                                    text = formatPlaylistSongCountSubtitle(playlist),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
                                     color = theme.textColorSecondary,
                                     maxLines = 1,
@@ -5261,6 +6639,16 @@ fun PlaylistCard(
                         )
                     )
             )
+            if (playlist.hasOnlineSongs) {
+                OnlinePlaylistBadgePill(
+                    theme = theme,
+                    overImage = true,
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                )
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -5277,9 +6665,11 @@ fun PlaylistCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones",
+                    text = formatPlaylistSongCountSubtitle(playlist),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
-                    color = Color.White.copy(alpha = 0.82f)
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -5322,7 +6712,8 @@ fun SongListItem(
     val isKrisDevActive = (theme == PlayerThemeOption.DEV_KRIS && isSelected)
     val isMichDevActive = (theme == PlayerThemeOption.DEV_MICH && isSelected)
     val isTitoDevActive = (theme == PlayerThemeOption.DEV_TITO && isSelected)
-    val isDevNeonActive = isKrisDevActive || isMichDevActive || isTitoDevActive
+    val isJoelDevActive = (theme == PlayerThemeOption.DEV_JOEL && isSelected)
+    val isDevNeonActive = isKrisDevActive || isMichDevActive || isTitoDevActive || isJoelDevActive
     val devRowBgBrush = remember(theme, isDevNeonActive) {
         if (!isDevNeonActive) null else Brush.horizontalGradient(
             when {
@@ -5335,6 +6726,11 @@ fun SongListItem(
                     Color(0xFFFFA6C9).copy(alpha = 0.26f),
                     Color(0xFFF48FB1).copy(alpha = 0.15f),
                     Color(0xFF230E1C).copy(alpha = 0.78f)
+                )
+                isJoelDevActive -> listOf(
+                    Color(0xFFE5395B).copy(alpha = 0.26f),
+                    Color(0xFFB8173D).copy(alpha = 0.16f),
+                    Color(0xFF240A10).copy(alpha = 0.80f)
                 )
                 else -> listOf(
                     Color(0xFFE040FB).copy(alpha = 0.24f),
@@ -5349,6 +6745,7 @@ fun SongListItem(
             when {
                 isKrisDevActive -> listOf(Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFF00D4FF).copy(alpha = 0.55f))
                 isTitoDevActive -> listOf(Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFF48FB1).copy(alpha = 0.60f))
+                isJoelDevActive -> listOf(Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFB8173D).copy(alpha = 0.62f))
                 else -> listOf(Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFE040FB).copy(alpha = 0.58f))
             }
         )
@@ -5358,6 +6755,7 @@ fun SongListItem(
             when {
                 isKrisDevActive -> listOf(Color(0xFFB8F6FF), Color(0xFF00D4FF), Color(0xFF1A75FF))
                 isTitoDevActive -> listOf(Color(0xFFFFF0F6), Color(0xFFFFA6C9), Color(0xFFF48FB1))
+                isJoelDevActive -> listOf(Color(0xFFFFD6DE), Color(0xFFE5395B), Color(0xFFB8173D))
                 else -> listOf(Color(0xFFFFD54F), Color(0xFFE040FB), Color(0xFF7C4DFF))
             }
         )
@@ -5367,6 +6765,7 @@ fun SongListItem(
             when {
                 isKrisDevActive -> listOf(Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFF00F0FF))
                 isTitoDevActive -> listOf(Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFD6E8))
+                isJoelDevActive -> listOf(Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFFFD180), Color(0xFFFFB3C1))
                 else -> listOf(Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFFF5CFF))
             }
         )
@@ -5434,7 +6833,21 @@ fun SongListItem(
                 .background(songGradientBrush),
             contentAlignment = Alignment.Center
         ) {
-            if (isSelected && isPlaying) {
+            if (!isCensored && !song.customCoverPath.isNullOrBlank()) {
+                CustomSongCoverImage(
+                    coverPath = song.customCoverPath,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            if (isCensored) {
+                @Suppress("DEPRECATION")
+                Icon(
+                    imageVector = Icons.Default.HelpOutline,
+                    contentDescription = "Canción Sorpresa",
+                    tint = theme.primaryColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            } else if (isSelected && isPlaying) {
                 Icon(
                     imageVector = Icons.Default.GraphicEq,
                     contentDescription = "Reproduciendo",
@@ -5599,20 +7012,31 @@ fun AddToPlaylistSheet(
                             Spacer(modifier = Modifier.width(14.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = cleanPlaylistDisplayName(playlist.name, theme),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.textColorPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (playlist.hasOnlineSongs) {
+                                        OnlinePlaylistBadgePill(theme = theme, compact = true)
+                                    }
+                                }
                                 Text(
-                                    text = cleanPlaylistDisplayName(playlist.name, theme),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = customization.fontFamily
-                                    ),
-                                    color = theme.textColorPrimary,
+                                    text = formatPlaylistSongCountSubtitle(playlist),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
+                                    color = theme.textColorSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
-                                    color = theme.textColorSecondary
                                 )
                             }
 

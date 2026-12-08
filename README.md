@@ -69,6 +69,7 @@
    ADMIN_PASSWORD=TuContraseñaAdmin
    MICH_THEME_PASSWORD=TuContraseñaMich
    TITO_THEME_PASSWORD=TuContraseñaTito
+   JOEL_THEME_PASSWORD=TuContraseñaJoel
    ```
 
 3. Compila el proyecto con Gradle:

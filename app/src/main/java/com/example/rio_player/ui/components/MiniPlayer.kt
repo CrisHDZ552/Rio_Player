@@ -96,7 +96,8 @@ fun MiniPlayer(
     val isKrisDev = (theme == PlayerThemeOption.DEV_KRIS)
     val isMichDev = (theme == PlayerThemeOption.DEV_MICH)
     val isTitoDev = (theme == PlayerThemeOption.DEV_TITO)
-    val isDevNeon = isKrisDev || isMichDev || isTitoDev
+    val isJoelDev = (theme == PlayerThemeOption.DEV_JOEL)
+    val isDevNeon = isKrisDev || isMichDev || isTitoDev || isJoelDev
 
     val cardBorder = remember(theme, isChristmasActive, customization) {
         if (isChristmasActive) {
@@ -122,6 +123,13 @@ fun MiniPlayer(
                     listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFC25E8A))
                 )
             )
+        } else if (isJoelDev) {
+            BorderStroke(
+                1.75.dp,
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFF7A0C26))
+                )
+            )
         } else {
             customization.borderColor?.let { BorderStroke(customization.borderWidth, it) }
                 ?: BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.3f))
@@ -145,6 +153,9 @@ fun MiniPlayer(
             PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                 listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFA6C9), Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFC25E8A))
             )
+            PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFE5395B), Color(0xFFFF8FA3), Color(0xFFB8173D), Color(0xFF7A0C26))
+            )
             PlayerThemeOption.ANGX_DELTARUNE -> Brush.horizontalGradient(
                 listOf(Color(0xFF29B6F6), Color(0xFFFFD600), Color(0xFFFF4DA6), Color(0xFF00E676))
             )
@@ -157,6 +168,7 @@ fun MiniPlayer(
             isKrisDev -> Brush.sweepGradient(listOf(Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFF7CE8FF), Color(0xFF00F0FF)))
             isMichDev -> Brush.sweepGradient(listOf(Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFE040FB), Color(0xFFFF5CFF)))
             isTitoDev -> Brush.sweepGradient(listOf(Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFD6E8)))
+            isJoelDev -> Brush.sweepGradient(listOf(Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFFFD180), Color(0xFFFFB3C1)))
             else -> null
         }
     }
@@ -174,6 +186,7 @@ fun MiniPlayer(
             isKrisDev -> Brush.radialGradient(listOf(Color(0xFF7CE8FF), Color(0xFF00D4FF), Color(0xFF1A75FF)))
             isMichDev -> Brush.radialGradient(listOf(Color(0xFFFFD6FF), Color(0xFFE040FB), Color(0xFF7C4DFF)))
             isTitoDev -> Brush.radialGradient(listOf(Color(0xFFFFF5FA), Color(0xFFFFA6C9), Color(0xFFEC7FA9)))
+            isJoelDev -> Brush.radialGradient(listOf(Color(0xFFFFD6DE), Color(0xFFE5395B), Color(0xFFB8173D)))
             else -> null
         }
     }
@@ -229,12 +242,19 @@ fun MiniPlayer(
                         .background(thumbBgBrush),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    if (!isCensored && !song.customCoverPath.isNullOrBlank()) {
+                        CustomSongCoverImage(
+                            coverPath = song.customCoverPath,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -268,6 +288,7 @@ fun MiniPlayer(
                                 dotColor = when {
                                     isKrisDev -> Color(0xFF00F0FF)
                                     isTitoDev -> Color(0xFFFFD6E8)
+                                    isJoelDev -> Color(0xFFFF8FA3)
                                     else -> Color(0xFFFF5CFF)
                                 },
                                 animate = canAnimateMini
@@ -311,6 +332,7 @@ fun MiniPlayer(
                                         when {
                                             isKrisDev -> Color(0xFFB8F6FF)
                                             isTitoDev -> Color(0xFFFFE4F0)
+                                            isJoelDev -> Color(0xFFFFD6DE)
                                             else -> Color(0xFFFFB3FF)
                                         },
                                         CircleShape
@@ -327,6 +349,7 @@ fun MiniPlayer(
                             isKrisDev -> Color(0xFF020714)
                             isMichDev -> Color(0xFF0A0216)
                             isTitoDev -> Color(0xFF2B0B1E)
+                            isJoelDev -> Color(0xFF1F060C)
                             else -> MaterialTheme.colorScheme.onPrimary
                         },
                         modifier = Modifier.size(24.dp)

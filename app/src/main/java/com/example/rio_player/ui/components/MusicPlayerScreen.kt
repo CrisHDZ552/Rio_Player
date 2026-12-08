@@ -14,6 +14,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -45,9 +46,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -113,6 +117,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -195,6 +200,18 @@ private fun MascotAuraHalo(
 }
 
 @Composable
+internal fun rememberActivePinnedIcon(): com.example.rio_player.player.PinnedAppIconOption? {
+    val ctx = LocalContext.current
+    val isInspection = androidx.compose.ui.platform.LocalInspectionMode.current
+    remember(ctx, isInspection) {
+        if (!isInspection) com.example.rio_player.player.AppThemeIconManager.ensurePinnedIconLoaded(ctx)
+        true
+    }
+    val pinned by com.example.rio_player.player.AppThemeIconManager.pinnedIconState.collectAsState()
+    return pinned
+}
+
+@Composable
 fun RioluAuraEmblem(
     drumBeat: Float = 0f,
     isPlaying: Boolean = false,
@@ -228,6 +245,7 @@ fun RioluAuraEmblem(
         MascotAuraHalo(155.dp, haloBrush, isPlaying, drumBeat, drumBeatProvider)
 
         // Central Emblem with Dual Sweep Gradient Border
+        val pinnedIcon = rememberActivePinnedIcon()
         Box(
             modifier = Modifier
                 .size(142.dp)
@@ -238,7 +256,7 @@ fun RioluAuraEmblem(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_rio_player),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_rio_player),
                 contentDescription = "Logo KriX Riolu",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -283,6 +301,7 @@ fun OtterBlueNeonEmblem(
         MascotAuraHalo(158.dp, haloBrush, isPlaying, drumBeat, drumBeatProvider)
 
         // Central Emblem with Electric Neon Blue Sweep Border
+        val pinnedIcon = rememberActivePinnedIcon()
         Box(
             modifier = Modifier
                 .size(144.dp)
@@ -293,7 +312,7 @@ fun OtterBlueNeonEmblem(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_nut_player_blue),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_nut_player_blue),
                 contentDescription = "Logo KriX Nutria Azul Neón",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -338,6 +357,7 @@ fun OtterEmblem(
         MascotAuraHalo(155.dp, haloBrush, isPlaying, drumBeat, drumBeatProvider)
 
         // Central Emblem with Dual Sweep Gradient Border
+        val pinnedIcon = rememberActivePinnedIcon()
         Box(
             modifier = Modifier
                 .size(142.dp)
@@ -348,7 +368,7 @@ fun OtterEmblem(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_nut_player),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_nut_player),
                 contentDescription = "Logo KriX Nutria",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -393,6 +413,7 @@ fun MichXEmblem(
         MascotAuraHalo(155.dp, haloBrush, isPlaying, drumBeat, drumBeatProvider)
 
         // Central Emblem with Polygon / Retro Sweep Gradient Border
+        val pinnedIcon = rememberActivePinnedIcon()
         Box(
             modifier = Modifier
                 .size(142.dp)
@@ -403,7 +424,7 @@ fun MichXEmblem(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_mich_player),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_mich_player),
                 contentDescription = "Logo MichX",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -438,6 +459,7 @@ fun MichXMonochromeEmblem(
         MascotAuraHalo(155.dp, haloBrush, isPlaying, drumBeat, drumBeatProvider)
 
         // Central Emblem with White Border & Raccoon Logo in Grayscale
+        val pinnedIcon = rememberActivePinnedIcon()
         Box(
             modifier = Modifier
                 .size(142.dp)
@@ -448,7 +470,7 @@ fun MichXMonochromeEmblem(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_mich_player_bw),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_mich_player_bw),
                 contentDescription = "Logo MichX B&W Raccoon",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -502,8 +524,9 @@ fun MichXPurpleEmblem(
                 .background(Color(0xFF1E0A38)),
             contentAlignment = Alignment.Center
         ) {
+            val pinnedIcon = rememberActivePinnedIcon()
             Image(
-                painter = painterResource(id = R.drawable.logo_mich_player_purple),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_mich_player_purple),
                 contentDescription = "Logo MichX Purple Raccoon",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -686,6 +709,7 @@ private fun MichDev8BitVinylContent(
     drumBeatProvider: (() -> Float)? = null
 ) {
     val haloSize = discSize + 12.dp
+    val pinnedIcon = rememberActivePinnedIcon()
     val raccoonSprite = rememberPixelatedMichRaccoonSprite(gridSize = 22)
     val baseHaloBrush = remember {
         Brush.radialGradient(
@@ -748,8 +772,8 @@ private fun MichDev8BitVinylContent(
                 filterQuality = FilterQuality.None
             )
 
-            // Crisp nearest-neighbor 8-bit Raccoon sprite centered inside the pixelated label
-            if (raccoonSprite != null) {
+            // Crisp nearest-neighbor 8-bit Raccoon sprite centered inside the pixelated label (unless user pinned a custom icon)
+            if (pinnedIcon == null && raccoonSprite != null) {
                 val spriteSide = (size.minDimension * 0.34f).toInt().coerceAtLeast(1)
                 val topLeftX = ((size.width - spriteSide) / 2f).toInt()
                 val topLeftY = ((size.height - spriteSide) / 2f).toInt()
@@ -760,6 +784,21 @@ private fun MichDev8BitVinylContent(
                     filterQuality = FilterQuality.None
                 )
             }
+        }
+        if (pinnedIcon != null) {
+            Image(
+                painter = painterResource(id = pinnedIcon.iconDrawableRes),
+                contentDescription = pinnedIcon.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(discSize * 0.40f)
+                    .graphicsLayer {
+                        val rawAngle = rotationProvider?.invoke() ?: rotationDegrees
+                        rotationZ = ((rawAngle / 6f).toInt() * 6f)
+                    }
+                    .clip(CircleShape)
+                    .border(1.5.dp, Color(0xFF00E5FF), CircleShape)
+            )
         }
     }
 }
@@ -1206,7 +1245,8 @@ fun MichDevVinylEmblem(
                 )
             }
 
-            // Center Vinyl Record Label with Purple Raccoon Emblem
+            // Center Vinyl Record Label with Purple Raccoon Emblem (or User's Pinned Icon!)
+            val pinnedIcon = rememberActivePinnedIcon()
             Box(
                 modifier = Modifier
                     .size(labelSize)
@@ -1219,14 +1259,25 @@ fun MichDevVinylEmblem(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_michx_purple_art),
-                    contentDescription = "Mapache en centro de vinilo",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scale(1.36f)
-                )
+                if (pinnedIcon != null) {
+                    Image(
+                        painter = painterResource(id = pinnedIcon.iconDrawableRes),
+                        contentDescription = pinnedIcon.displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_launcher_michx_purple_art),
+                        contentDescription = "Mapache en centro de vinilo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scale(1.36f)
+                    )
+                }
             }
         }
 
@@ -1292,8 +1343,9 @@ fun FoxEmblem(
                 .background(Color(0xFF140A03)),
             contentAlignment = Alignment.Center
         ) {
+            val pinnedIcon = rememberActivePinnedIcon()
             Image(
-                painter = painterResource(id = R.drawable.logo_fox_player),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_fox_player),
                 contentDescription = "Logo KriX Fox",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1346,8 +1398,9 @@ fun TitoXEmblem(
                 .background(Color(0xFF1B0E09)),
             contentAlignment = Alignment.Center
         ) {
+            val pinnedIcon = rememberActivePinnedIcon()
             Image(
-                painter = painterResource(id = R.drawable.logo_tito_player),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_tito_player),
                 contentDescription = "Logo TitoX Red Panda",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1429,8 +1482,9 @@ fun AngXEmblem(
                 .background(Color(0xFF07050F)),
             contentAlignment = Alignment.Center
         ) {
+            val pinnedIcon = rememberActivePinnedIcon()
             Image(
-                painter = painterResource(id = R.drawable.logo_angx_deltarune),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_angx_deltarune),
                 contentDescription = "Logo AngX Deltarune",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1500,8 +1554,9 @@ fun StandardThemeEmblem(
                 .background(theme.surfaceColor),
             contentAlignment = Alignment.Center
         ) {
+            val pinnedIcon = rememberActivePinnedIcon()
             Image(
-                painter = painterResource(id = R.drawable.logo_nut_player_blue),
+                painter = painterResource(id = pinnedIcon?.iconDrawableRes ?: R.drawable.logo_nut_player_blue),
                 contentDescription = "Logo Rio Player",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1554,6 +1609,14 @@ fun BottomCardLedEqualizer(
                     fraction < 0.88f -> Color(0xFFFFD6E8)
                     else -> Color(0xFFFFF0F6)
                 }
+                PlayerThemeOption.DEV_JOEL -> when {
+                    fraction < 0.18f -> Color(0xFF7A0C26)
+                    fraction < 0.35f -> Color(0xFFA61436)
+                    fraction < 0.52f -> Color(0xFFD81B48)
+                    fraction < 0.70f -> Color(0xFFE5395B)
+                    fraction < 0.88f -> Color(0xFFFF8FA3)
+                    else -> Color(0xFFFFD6DE)
+                }
                 else -> when {
                     fraction < 0.18f -> Color(0xFF00E5FF)
                     fraction < 0.35f -> Color(0xFF2979FF)
@@ -1573,6 +1636,7 @@ fun BottomCardLedEqualizer(
             PlayerThemeOption.DEV_KRIS -> Color(0xFF00C8FF).copy(alpha = 0.07f)
             PlayerThemeOption.DEV_MICH -> Color(0xFFE040FB).copy(alpha = 0.07f)
             PlayerThemeOption.DEV_TITO -> Color(0xFFFFA6C9).copy(alpha = 0.08f)
+            PlayerThemeOption.DEV_JOEL -> Color(0xFFE5395B).copy(alpha = 0.08f)
             else -> Color.White.copy(alpha = 0.06f)
         }
     }
@@ -1763,12 +1827,15 @@ fun MusicPlayerScreen(
     segmentEndSeconds: Int = 30,
     currentTheme: PlayerThemeOption = PlayerThemeOption.KRIX_OTTER_BLUE,
     isCensored: Boolean = (shuffleMode == ShuffleMode.MYSTERY),
+    isMysteryModeUnlocked: Boolean = true,
     favoriteSongIds: Set<String> = emptySet(),
     queueSourceLabel: String? = null,
     onResetQueueToLibrary: (() -> Unit)? = null,
     onBackClick: () -> Unit = {},
     onPlayPauseToggle: () -> Unit = {},
     onSeek: (Int) -> Unit = {},
+    positionMsProvider: (() -> Long)? = null,
+    onSeekMillis: ((Long) -> Unit)? = null,
     onPreviousClick: () -> Unit = {},
     onNextClick: () -> Unit = {},
     onSongSelect: (Int) -> Unit = {},
@@ -1780,7 +1847,10 @@ fun MusicPlayerScreen(
     onRepeatToggle: () -> Unit = {},
     onSegmentLoopChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onMichDevVinylChanged: () -> Unit = {},
-    onOpenRioShop: () -> Unit = {}
+    onOpenRioShop: () -> Unit = {},
+    onOpenCarModeClick: () -> Unit = {},
+    onEditSongMetadataClick: (Song) -> Unit = {},
+    onCutRingtoneClick: (Song) -> Unit = {}
 ) {
     val context = LocalContext.current
     val playerScope = rememberCoroutineScope()
@@ -1806,7 +1876,30 @@ fun MusicPlayerScreen(
                 ?: TitoDevVinylStyle.SAKURA_STARLIGHT
         )
     }
+    var selectedJoelDevVinyl by remember {
+        mutableStateOf(
+            JoelDevVinylStyle.entries.find { it.name == stateStore.getJoelDevVinylStyle() }
+                ?: JoelDevVinylStyle.GARNET_PASTURE
+        )
+    }
     var showVinylSelectorSheet by remember { mutableStateOf(false) }
+    val isAdminSessionUnlocked by com.example.rio_player.admin.AdminSessionState.isUnlocked.collectAsState()
+    val isTempAdminUnlocked = remember(context) { stateStore.isTempAdminThemesUnlocked() }
+    val isAdminAllVinylsUnlocked = isAdminSessionUnlocked || isTempAdminUnlocked
+    val playerAchievementsState by com.example.rio_player.data.RioAchievementsManager.state.collectAsState()
+    LaunchedEffect(context) {
+        com.example.rio_player.data.RioAchievementsManager.ensureLoaded(context)
+        stateStore.isCobaltVinylEquipped()
+    }
+    val hasUnlockedCobaltVinyl = playerAchievementsState.claimedIds.contains(
+        com.example.rio_player.data.RioAchievementId.ITS_A_ME_USERNAME.name
+    )
+    remember(context) {
+        stateStore.isCobaltVinylEquipped()
+        true
+    }
+    val isCobaltVinylEquipped by PlaybackStateStore.cobaltVinylEquippedFlow.collectAsState()
+    val showVinylButton = isAdminAllVinylsUnlocked || hasUnlockedCobaltVinyl
 
     val currentSong = songs.getOrElse(currentSongIndex) {
         songs.firstOrNull() ?: sampleSongs.first()
@@ -1899,6 +1992,7 @@ fun MusicPlayerScreen(
     var showSegmentLoopSheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
+    var showLyricsSheet by remember { mutableStateOf(false) }
     var shuffleFeedbackBanner by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(shuffleFeedbackBanner) {
@@ -1909,11 +2003,12 @@ fun MusicPlayerScreen(
     }
 
     val backgroundBrush = remember(currentTheme) {
+        val base = currentTheme.surfaceColor.copy(alpha = 1f)
         Brush.verticalGradient(
             colors = listOf(
-                currentTheme.primaryColor.copy(alpha = 0.5f),
-                currentTheme.secondaryColor.copy(alpha = 0.2f),
-                currentTheme.surfaceColor
+                androidx.compose.ui.graphics.lerp(base, currentTheme.primaryColor, 0.22f),
+                androidx.compose.ui.graphics.lerp(base, currentTheme.secondaryColor, 0.10f),
+                base
             )
         )
     }
@@ -1977,6 +2072,9 @@ fun MusicPlayerScreen(
                     michDevVinylStyle = selectedMichDevVinyl,
                     krisDevVinylStyle = selectedKrisDevVinyl,
                     titoDevVinylStyle = selectedTitoDevVinyl,
+                    joelDevVinylStyle = selectedJoelDevVinyl,
+                    useRewardCobaltVinyl = !isAdminAllVinylsUnlocked && hasUnlockedCobaltVinyl && isCobaltVinylEquipped,
+                    isAdminVinylsUnlocked = isAdminAllVinylsUnlocked,
                     syncedPositionSeconds = 0f,
                     isScrubbing = false,
                     syncedPositionProvider = syncedPositionProvider,
@@ -2001,7 +2099,7 @@ fun MusicPlayerScreen(
                         onFavoriteToggle(currentSong, newFav)
                     },
                     onShuffleToggle = {
-                        val upcomingMode = shuffleMode.next()
+                        val upcomingMode = shuffleMode.next(includeMystery = isMysteryModeUnlocked)
                         shuffleFeedbackBanner = when (upcomingMode) {
                             ShuffleMode.OFF -> "Orden normal activado"
                             ShuffleMode.SHUFFLE -> "🔀 Modo Aleatorio activado"
@@ -2011,8 +2109,9 @@ fun MusicPlayerScreen(
                     },
                     onRepeatToggle = onRepeatToggle,
                     onAddToPlaylistClick = { onAddToPlaylistClick(currentSong) },
-                    onOpenInfoClick = { showInfoDialog = true },
+                    onOpenLyricsClick = { showLyricsSheet = true },
                     onOpenEqualizerClick = onOpenEqualizerClick,
+                    showVinylButton = showVinylButton,
                     onOpenVinylSelectorClick = { showVinylSelectorSheet = true }
                 )
 
@@ -2048,8 +2147,8 @@ fun MusicPlayerScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Main Playback Controls:
-                // Full Mode: 🔊 ⏮ ⏪ (▶) ⏩ ⏭ 🎛️
-                // Classic Mode: 🔀 ⏮ (▶) ⏭ 🔁 (with 🔊 & 🎛️ cleanly in TrackInfoRow)
+                // Full Mode: ⏮ ⏪ (▶) ⏩ ⏭ (symmetric 5-button transport)
+                // Classic Mode: 🔀 ⏮ (▶) ⏭ 🔁 (with 🎛️ in TrackInfoRow)
                 PlayerControlsRow(
                     isPlaying = isPlaying,
                     seekStepSeconds = seekStepSeconds,
@@ -2077,7 +2176,7 @@ fun MusicPlayerScreen(
                         onSeek(target)
                     },
                     onShuffleToggle = {
-                        val upcomingMode = shuffleMode.next()
+                        val upcomingMode = shuffleMode.next(includeMystery = isMysteryModeUnlocked)
                         shuffleFeedbackBanner = when (upcomingMode) {
                             ShuffleMode.OFF -> "Orden normal activado"
                             ShuffleMode.SHUFFLE -> "🔀 Modo Aleatorio activado"
@@ -2085,8 +2184,7 @@ fun MusicPlayerScreen(
                         }
                         onShuffleToggle()
                     },
-                    onRepeatToggle = onRepeatToggle,
-                    onOpenEqualizerClick = onOpenEqualizerClick
+                    onRepeatToggle = onRepeatToggle
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -2126,6 +2224,9 @@ fun MusicPlayerScreen(
                         )
                         currentTheme == PlayerThemeOption.DEV_TITO -> Brush.horizontalGradient(
                             listOf(Color(0xFFC25E8A), Color(0xFFF48FB1), Color(0xFFFFD6E8), Color(0xFFFFA6C9), Color(0xFFF48FB1))
+                        )
+                        currentTheme == PlayerThemeOption.DEV_JOEL -> Brush.horizontalGradient(
+                            listOf(Color(0xFF7A0C26), Color(0xFFB8173D), Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D))
                         )
                         else -> Brush.horizontalGradient(
                             listOf(
@@ -2492,8 +2593,160 @@ fun MusicPlayerScreen(
                                 )
                             }
                         }
+
+                        // Option 7: Real-Time Synchronized Lyrics & Custom LRC Creator
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showOptionsMenu = false
+                                    showLyricsSheet = true
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lyrics,
+                                contentDescription = null,
+                                tint = currentTheme.primaryColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Letra Sincronizada / Crear LRC",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                    color = currentTheme.textColorPrimary
+                                )
+                                Text(
+                                    text = "Karaoke en tiempo real o crea tu propia letra",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                    color = currentTheme.textColorSecondary
+                                )
+                            }
+                        }
+
+                        // Option 8: Car / Driving Mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showOptionsMenu = false
+                                    onOpenCarModeClick()
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DirectionsCar,
+                                contentDescription = null,
+                                tint = currentTheme.primaryColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Modo Auto / Conducción",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                    color = currentTheme.textColorPrimary
+                                )
+                                Text(
+                                    text = "Controles gigantes y gestos para el coche",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                    color = currentTheme.textColorSecondary
+                                )
+                            }
+                        }
+
+                        // Option 9: Edit Metadata & Custom Cover
+                        if (!currentSong.isOnline) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showOptionsMenu = false
+                                        onEditSongMetadataClick(currentSong)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    tint = currentTheme.primaryColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Editar Metadatos y Portada",
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                        color = currentTheme.textColorPrimary
+                                    )
+                                    Text(
+                                        text = "Cambiar título, artista, álbum o carátula",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                        color = currentTheme.textColorSecondary
+                                    )
+                                }
+                            }
+
+                            // Option 10: Ringtone Cutter
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showOptionsMenu = false
+                                        onCutRingtoneClick(currentSong)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCut,
+                                    contentDescription = null,
+                                    tint = currentTheme.primaryColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Cortador de Tonos",
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                        color = currentTheme.textColorPrimary
+                                    )
+                                    Text(
+                                        text = "Recorta un fragmento y guárdalo como tono",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = currentTheme.getCustomization().fontFamily),
+                                        color = currentTheme.textColorSecondary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            }
+
+            // Real-Time Synchronized Lyrics & Custom LRC Creator Sheet
+            if (showLyricsSheet) {
+                SynchronizedLyricsSheet(
+                    song = currentSong,
+                    isPlaying = isPlaying,
+                    theme = currentTheme,
+                    positionMsProvider = {
+                        positionMsProvider?.invoke() ?: (syncedPositionProvider() * 1000f).toLong()
+                    },
+                    onSeekMillis = { targetMs ->
+                        smoothPlaybackSecState.floatValue = targetMs / 1000f
+                        if (onSeekMillis != null) {
+                            onSeekMillis(targetMs)
+                        } else {
+                            onSeek((targetMs / 1000L).toInt())
+                        }
+                    },
+                    onPlayPauseToggle = onPlayPauseToggle,
+                    onDismiss = { showLyricsSheet = false }
+                )
             }
 
             // Playback Speed Bottom Sheet (0.5x to 10x)
@@ -2565,54 +2818,503 @@ fun MusicPlayerScreen(
             }
 
             if (showVinylSelectorSheet) {
-                CollectorVinylCrateSelectorSheet(
-                    selectedMichStyle = selectedMichDevVinyl,
-                    selectedKrisStyle = selectedKrisDevVinyl,
-                    selectedTitoStyle = selectedTitoDevVinyl,
-                    theme = currentTheme,
-                    onDismiss = { showVinylSelectorSheet = false },
-                    onSelectMichStyle = { style ->
-                        if (currentTheme == PlayerThemeOption.DEV_MICH) {
+                if (isAdminAllVinylsUnlocked) {
+                    CollectorVinylCrateSelectorSheet(
+                        selectedMichStyle = selectedMichDevVinyl,
+                        selectedKrisStyle = selectedKrisDevVinyl,
+                        selectedTitoStyle = selectedTitoDevVinyl,
+                        selectedJoelStyle = selectedJoelDevVinyl,
+                        theme = currentTheme,
+                        isAdminAllUnlocked = true,
+                        onDismiss = { showVinylSelectorSheet = false },
+                        onSelectMichStyle = { style ->
                             selectedMichDevVinyl = style
                             stateStore.saveMichDevVinylStyle(style.name)
                             onMichDevVinylChanged()
                             shuffleFeedbackBanner = "💿 Vinilo: ${style.displayName}"
                             showVinylSelectorSheet = false
-                        } else {
-                            showVinylSelectorSheet = false
-                            onOpenRioShop()
-                        }
-                    },
-                    onSelectKrisStyle = { style ->
-                        if (currentTheme == PlayerThemeOption.DEV_KRIS) {
+                        },
+                        onSelectKrisStyle = { style ->
                             selectedKrisDevVinyl = style
                             stateStore.saveKrisDevVinylStyle(style.name)
                             onMichDevVinylChanged()
                             shuffleFeedbackBanner = "💿 Vinilo Kris: ${style.displayName}"
                             showVinylSelectorSheet = false
-                        } else {
-                            showVinylSelectorSheet = false
-                            onOpenRioShop()
-                        }
-                    },
-                    onSelectTitoStyle = { style ->
-                        if (currentTheme == PlayerThemeOption.DEV_TITO) {
+                        },
+                        onSelectTitoStyle = { style ->
                             selectedTitoDevVinyl = style
                             stateStore.saveTitoDevVinylStyle(style.name)
                             onMichDevVinylChanged()
                             shuffleFeedbackBanner = "🌸 Vinilo Tito: ${style.displayName}"
                             showVinylSelectorSheet = false
-                        } else {
+                        },
+                        onSelectJoelStyle = { style ->
+                            selectedJoelDevVinyl = style
+                            stateStore.saveJoelDevVinylStyle(style.name)
+                            onMichDevVinylChanged()
+                            shuffleFeedbackBanner = "🐮 Vinilo Joel: ${style.displayName}"
+                            showVinylSelectorSheet = false
+                        },
+                        onOpenRioShop = {
                             showVinylSelectorSheet = false
                             onOpenRioShop()
                         }
-                    },
-                    onOpenRioShop = {
-                        showVinylSelectorSheet = false
-                        onOpenRioShop()
-                    }
+                    )
+                } else if (hasUnlockedCobaltVinyl) {
+                    SingleUnlockedCobaltVinylSheet(
+                        isEquipped = isCobaltVinylEquipped,
+                        theme = currentTheme,
+                        onDismiss = { showVinylSelectorSheet = false },
+                        onToggleEquip = { nextEquipped ->
+                            stateStore.setCobaltVinylEquipped(nextEquipped)
+                            shuffleFeedbackBanner = if (nextEquipped) {
+                                "💿 Vinilo equipado: Cobalto Neón"
+                            } else {
+                                "🔄 Portada del tema restaurada"
+                            }
+                            showVinylSelectorSheet = false
+                        }
+                    )
+                } else {
+                    showVinylSelectorSheet = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeAdaptiveCobaltVinylEmblem(
+    theme: PlayerThemeOption,
+    discSize: androidx.compose.ui.unit.Dp = 176.dp,
+    isPlaying: Boolean = false,
+    drumBeatProvider: (() -> Float)? = null,
+    rotationProvider: (() -> Float)? = null,
+    modifier: Modifier = Modifier
+) {
+    val pinnedIcon = rememberActivePinnedIcon()
+    val themeDefaultLogoRes: Int? = remember(theme) {
+        when {
+            theme == PlayerThemeOption.KRIX_OTTER_BLUE || theme == PlayerThemeOption.DEV_KRIS -> R.drawable.logo_nut_player_blue
+            theme == PlayerThemeOption.KRIX_RIOLU -> R.drawable.logo_rio_player
+            theme == PlayerThemeOption.KRIX_OTTER -> R.drawable.logo_nut_player
+            theme == PlayerThemeOption.KRIX_FOX -> R.drawable.logo_fox_player
+            theme == PlayerThemeOption.MICHX_NEON_PURPLE || theme == PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
+            theme == PlayerThemeOption.MICHX_MONOCHROME -> R.drawable.logo_mich_player_bw
+            theme.themeCategory == "MICHX" -> R.drawable.logo_mich_player
+            theme == PlayerThemeOption.TITOX_RED_PANDA -> R.drawable.logo_tito_player
+            theme == PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+            theme == PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
+            theme == PlayerThemeOption.ANGX_DELTARUNE || theme.themeCategory == "ANGX" -> R.drawable.logo_angx_deltarune
+            else -> null
+        }
+    }
+    val centerDrawableRes: Int? = pinnedIcon?.iconDrawableRes ?: themeDefaultLogoRes
+
+    val haloSize = discSize + 14.dp
+    val labelSize = discSize * 0.432f
+    val primary = theme.primaryColor
+    val secondary = theme.secondaryColor
+    val rimColors = remember(theme) {
+        val g = theme.gradientColors
+        if (g.size >= 2) listOf(primary, secondary, g.first(), primary)
+        else listOf(primary, secondary, primary)
+    }
+
+    Box(
+        modifier = modifier.size(haloSize),
+        contentAlignment = Alignment.Center
+    ) {
+        // Beat-reactive neon halo matching active theme
+        Canvas(
+            modifier = Modifier
+                .size(haloSize)
+                .graphicsLayer {
+                    val beat = if (isPlaying) (drumBeatProvider?.invoke() ?: 0f).coerceIn(0f, 1f) else 0f
+                    val s = 0.96f + beat * 0.18f
+                    scaleX = s
+                    scaleY = s
+                }
+        ) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primary.copy(alpha = 0.50f),
+                        secondary.copy(alpha = 0.28f),
+                        Color.Transparent
+                    )
+                )
+            )
+        }
+
+        // Spinning obsidian vinyl disc with themed neon rim & grooves
+        Box(
+            modifier = Modifier
+                .size(discSize)
+                .graphicsLayer {
+                    rotationZ = rotationProvider?.invoke() ?: 0f
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+
+                // Deep obsidian base
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF1A1E28), Color(0xFF0A0C12), Color(0xFF040508)),
+                        center = center,
+                        radius = r
+                    ),
+                    radius = r,
+                    center = center
+                )
+
+                // Subtle specular sheen tinted with theme primary
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            primary.copy(alpha = 0.20f),
+                            Color.Transparent,
+                            secondary.copy(alpha = 0.16f),
+                            Color.Transparent
+                        ),
+                        center = center
+                    ),
+                    radius = r * 0.96f,
+                    center = center
+                )
+
+                // Fine vinyl micro-grooves
+                val grooveCount = 7
+                for (i in 1..grooveCount) {
+                    val frac = 0.48f + (i.toFloat() / (grooveCount + 1)) * 0.46f
+                    drawCircle(
+                        color = if (i % 2 == 0) primary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+                        radius = r * frac,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+
+                // Glowing neon outer rim adapted to active theme
+                drawCircle(
+                    brush = Brush.sweepGradient(colors = rimColors, center = center),
+                    radius = r - 2.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 3.2.dp.toPx())
                 )
             }
+
+            // Center label with theme/pinned logo or themed music icon
+            Box(
+                modifier = Modifier
+                    .size(labelSize)
+                    .clip(CircleShape)
+                    .background(theme.cardContainerColor)
+                    .border(2.dp, primary.copy(alpha = 0.9f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (centerDrawableRes != null) {
+                    Image(
+                        painter = painterResource(id = centerDrawableRes),
+                        contentDescription = theme.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Album,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(labelSize * 0.55f)
+                    )
+                }
+                // Center spindle hole
+                Box(
+                    modifier = Modifier
+                        .size((discSize * 0.06f).coerceAtLeast(4.dp))
+                        .clip(CircleShape)
+                        .background(Color(0xFF07090E))
+                        .border(1.dp, primary.copy(alpha = 0.85f), CircleShape)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeAdaptiveCobaltVinylCard(
+    theme: PlayerThemeOption,
+    isPlaying: Boolean,
+    animatedScale: Float,
+    visualizerSnapshotProvider: () -> AudioVisualizerSnapshot,
+    emblemRotationProvider: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    val customization = theme.getCustomization()
+    val borderColors = remember(theme) {
+        val g = theme.gradientColors
+        if (g.size >= 2) g + g.first()
+        else listOf(theme.primaryColor, theme.secondaryColor, theme.primaryColor)
+    }
+    val cardBorderBrush = remember(theme) { Brush.sweepGradient(colors = borderColors) }
+    val topStripeBrush = remember(theme) {
+        Brush.horizontalGradient(
+            if (theme.gradientColors.size >= 2) theme.gradientColors
+            else listOf(theme.primaryColor, theme.secondaryColor)
+        )
+    }
+    val backdropBrush = remember(theme) {
+        Brush.radialGradient(
+            colors = listOf(
+                theme.primaryColor.copy(alpha = 0.24f),
+                theme.cardContainerColor.copy(alpha = 0.94f),
+                theme.surfaceColor
+            )
+        )
+    }
+    val beatProvider: () -> Float = { visualizerSnapshotProvider().drumBeat }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth(0.85f)
+            .aspectRatio(1f)
+            .scale(animatedScale)
+            .shadow(
+                elevation = 16.dp,
+                shape = customization.cardShape,
+                ambientColor = theme.primaryColor.copy(alpha = 0.45f),
+                spotColor = theme.secondaryColor.copy(alpha = 0.50f)
+            ),
+        shape = customization.cardShape,
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor),
+        border = BorderStroke(2.2.dp, cardBorderBrush)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backdropBrush)
+        ) {
+            BottomCardLedEqualizer(
+                isPlaying = isPlaying,
+                theme = theme,
+                visualizerSnapshotProvider = visualizerSnapshotProvider,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .align(Alignment.BottomCenter)
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(topStripeBrush)
+                )
+
+                Surface(
+                    color = theme.primaryColor.copy(alpha = 0.20f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.6f))
+                ) {
+                    Text(
+                        text = "COBALTO NEÓN • ${theme.badgeText ?: theme.title.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.9.sp,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = theme.textColorPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+
+                ThemeAdaptiveCobaltVinylEmblem(
+                    theme = theme,
+                    discSize = 182.dp,
+                    isPlaying = isPlaying,
+                    drumBeatProvider = beatProvider,
+                    rotationProvider = emblemRotationProvider
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SingleUnlockedCobaltVinylSheet(
+    isEquipped: Boolean,
+    theme: PlayerThemeOption,
+    onDismiss: () -> Unit,
+    onToggleEquip: (Boolean) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val customization = theme.getCustomization()
+    val perfState = LocalPerformanceOptimization.current
+    val isScreenActive = LocalScreenAnimationsActive.current
+    val canSpin = perfState.canAnimateVinyl && isScreenActive
+
+    val previewSpinState: State<Float> = if (canSpin) {
+        val infiniteSpin = rememberInfiniteTransition(label = "SingleCobaltSpin")
+        infiniteSpin.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "SingleCobaltSpinDeg"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    val previewSpinProvider: () -> Float = { previewSpinState.value }
+    val cobaltStyle = KrisDevVinylStyle.CYBER_COBALT
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = theme.cardContainerColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(theme.primaryColor.copy(alpha = 0.22f))
+                        .border(1.dp, theme.primaryColor.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Album,
+                        contentDescription = null,
+                        tint = theme.primaryColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tu Vinilo 💿",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = customization.fontFamily
+                        ),
+                        color = theme.textColorPrimary
+                    )
+                    Text(
+                        text = "Se adapta a los colores de tu tema actual",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                        color = theme.textColorSecondary
+                    )
+                }
+            }
+
+            Surface(
+                onClick = { onToggleEquip(!isEquipped) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (isEquipped) theme.primaryColor.copy(alpha = 0.22f) else theme.surfaceColor.copy(alpha = 0.7f),
+                border = BorderStroke(
+                    width = if (isEquipped) 1.6.dp else 1.dp,
+                    color = if (isEquipped) theme.primaryColor else theme.primaryColor.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(58.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ThemeAdaptiveCobaltVinylEmblem(
+                            theme = theme,
+                            discSize = 54.dp,
+                            rotationProvider = previewSpinProvider
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            color = theme.primaryColor.copy(alpha = 0.24f),
+                            shape = RoundedCornerShape(5.dp)
+                        ) {
+                            Text(
+                                text = cobaltStyle.badgeLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = customization.fontFamily
+                                ),
+                                color = theme.textColorPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = cobaltStyle.displayName,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = theme.textColorPrimary
+                        )
+                        Text(
+                            text = "Vinilo obsidiana • Aro neón adaptable al tema",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = customization.fontFamily),
+                            color = theme.textColorSecondary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isEquipped) Color(0xFF2E7D32) else theme.primaryColor
+                    ) {
+                        Text(
+                            text = if (isEquipped) "Activo ✅" else "Equipar",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
         }
     }
 }
@@ -2623,11 +3325,14 @@ private fun CollectorVinylCrateSelectorSheet(
     selectedMichStyle: MichDevVinylStyle,
     selectedKrisStyle: KrisDevVinylStyle,
     selectedTitoStyle: TitoDevVinylStyle,
+    selectedJoelStyle: JoelDevVinylStyle,
     theme: PlayerThemeOption,
+    isAdminAllUnlocked: Boolean = false,
     onDismiss: () -> Unit,
     onSelectMichStyle: (MichDevVinylStyle) -> Unit,
     onSelectKrisStyle: (KrisDevVinylStyle) -> Unit,
     onSelectTitoStyle: (TitoDevVinylStyle) -> Unit,
+    onSelectJoelStyle: (JoelDevVinylStyle) -> Unit,
     onOpenRioShop: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2637,6 +3342,7 @@ private fun CollectorVinylCrateSelectorSheet(
             when (theme) {
                 PlayerThemeOption.DEV_KRIS -> 1
                 PlayerThemeOption.DEV_TITO -> 2
+                PlayerThemeOption.DEV_JOEL -> 3
                 else -> 0
             }
         )
@@ -2779,6 +3485,28 @@ private fun CollectorVinylCrateSelectorSheet(
                         )
                     }
                 }
+
+                Surface(
+                    onClick = { selectedCollection = 3 },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selectedCollection == 3) theme.primaryColor else theme.cardContainerColor,
+                    border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.4f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Joel 🐮",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = customization.fontFamily
+                            ),
+                            color = if (selectedCollection == 3) {
+                                if (theme.primaryColor.luminance() > 0.45f) Color.Black else Color.White
+                            } else theme.textColorPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = theme.primaryColor.copy(alpha = 0.22f))
@@ -2791,7 +3519,7 @@ private fun CollectorVinylCrateSelectorSheet(
             ) {
                 if (selectedCollection == 0) {
                     items(MichDevVinylStyle.entries, key = { it.name }) { style ->
-                        val isUnlocked = (theme == PlayerThemeOption.DEV_MICH)
+                        val isUnlocked = isAdminAllUnlocked || (theme == PlayerThemeOption.DEV_MICH)
                         val isSelected = isUnlocked && (style == selectedMichStyle)
 
                         Surface(
@@ -2895,7 +3623,7 @@ private fun CollectorVinylCrateSelectorSheet(
                     }
                 } else if (selectedCollection == 1) {
                     items(KrisDevVinylStyle.entries, key = { it.name }) { style ->
-                        val isUnlocked = (theme == PlayerThemeOption.DEV_KRIS)
+                        val isUnlocked = isAdminAllUnlocked || (theme == PlayerThemeOption.DEV_KRIS)
                         val isSelected = isUnlocked && (style == selectedKrisStyle)
 
                         Surface(
@@ -2997,9 +3725,9 @@ private fun CollectorVinylCrateSelectorSheet(
                             }
                         }
                     }
-                } else {
+                } else if (selectedCollection == 2) {
                     items(TitoDevVinylStyle.entries, key = { it.name }) { style ->
-                        val isUnlocked = (theme == PlayerThemeOption.DEV_TITO)
+                        val isUnlocked = isAdminAllUnlocked || (theme == PlayerThemeOption.DEV_TITO)
                         val isSelected = isUnlocked && (style == selectedTitoStyle)
 
                         Surface(
@@ -3020,6 +3748,111 @@ private fun CollectorVinylCrateSelectorSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     TitoDevVinylEmblem(
+                                        vinylStyle = style,
+                                        rotationDegrees = 0f,
+                                        isPlaying = false,
+                                        size = 48.dp,
+                                        rotationDegreesProvider = previewSpinProvider
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        color = theme.primaryColor.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = style.badgeLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = customization.fontFamily
+                                            ),
+                                            color = theme.textColorPrimary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    Text(
+                                        text = style.displayName,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = customization.fontFamily
+                                        ),
+                                        color = theme.textColorPrimary
+                                    )
+                                    Text(
+                                        text = style.subtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = customization.fontFamily),
+                                        color = theme.textColorSecondary,
+                                        maxLines = 1
+                                    )
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    Surface(
+                                        color = Color.Black.copy(alpha = 0.4f),
+                                        shape = RoundedCornerShape(4.dp),
+                                        border = BorderStroke(1.dp, theme.primaryColor.copy(alpha = 0.4f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = when {
+                                                    isSelected -> Icons.Default.Check
+                                                    isUnlocked -> Icons.Default.Album
+                                                    else -> Icons.Default.Lock
+                                                },
+                                                contentDescription = null,
+                                                tint = theme.primaryColor,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                            Text(
+                                                text = when {
+                                                    isSelected -> "Activo"
+                                                    isUnlocked -> "Disponible"
+                                                    else -> "Próximamente"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = customization.fontFamily
+                                                ),
+                                                color = theme.textColorPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(JoelDevVinylStyle.entries, key = { it.name }) { style ->
+                        val isUnlocked = isAdminAllUnlocked || (theme == PlayerThemeOption.DEV_JOEL)
+                        val isSelected = isUnlocked && (style == selectedJoelStyle)
+
+                        Surface(
+                            onClick = { onSelectJoelStyle(style) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) theme.primaryColor.copy(alpha = 0.18f) else theme.surfaceColor.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, if (isSelected) theme.primaryColor else theme.primaryColor.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(52.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    JoelDevVinylEmblem(
                                         vinylStyle = style,
                                         rotationDegrees = 0f,
                                         isPlaying = false,
@@ -3386,20 +4219,24 @@ fun PlayerTopBar(
     val isKrisDev = (theme == PlayerThemeOption.DEV_KRIS)
     val isMichDev = (theme == PlayerThemeOption.DEV_MICH)
     val isTitoDev = (theme == PlayerThemeOption.DEV_TITO)
-    val isDevHud = isKrisDev || isMichDev || isTitoDev
+    val isJoelDev = (theme == PlayerThemeOption.DEV_JOEL)
+    val isDevHud = isKrisDev || isMichDev || isTitoDev || isJoelDev
     val devBtnBg = when {
         isKrisDev -> Color(0xFF07152B).copy(alpha = 0.85f)
         isTitoDev -> Color(0xFF230E1C).copy(alpha = 0.88f)
+        isJoelDev -> Color(0xFF240A10).copy(alpha = 0.88f)
         else -> Color(0xFF17072E).copy(alpha = 0.88f)
     }
     val devAccent = when {
         isKrisDev -> Color(0xFF00D4FF)
         isTitoDev -> Color(0xFFFFA6C9)
+        isJoelDev -> Color(0xFFE5395B)
         else -> Color(0xFFE040FB)
     }
     val devIconTint = when {
         isKrisDev -> Color(0xFF00E5FF)
         isTitoDev -> Color(0xFFFFD6E8)
+        isJoelDev -> Color(0xFFFF8FA3)
         else -> Color(0xFFFF80FF)
     }
 
@@ -3433,6 +4270,7 @@ fun PlayerTopBar(
                 val pillLabel = when {
                     isKrisDev -> if (isChristmasActive) "⚡ KRIS • 🎄" else "⚡ KRIS • REPRODUCIENDO"
                     isTitoDev -> if (isChristmasActive) "★ TITO • 🎄" else "★ TITO • STAR LP"
+                    isJoelDev -> if (isChristmasActive) "🐮 JOEL • 🎄" else "🐮 JOEL • GARNET LP"
                     else -> if (isChristmasActive) "★ MICH • 🎄" else "★ MICH • PARTY LP"
                 }
                 Surface(
@@ -3443,6 +4281,7 @@ fun PlayerTopBar(
                         when {
                             isMichDev -> Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFE040FB), Color(0xFFFFD54F)))
                             isTitoDev -> Brush.horizontalGradient(listOf(Color(0xFFF48FB1), Color(0xFFFFA6C9), Color(0xFFFFE5B4)))
+                            isJoelDev -> Brush.horizontalGradient(listOf(Color(0xFFB8173D), Color(0xFFE5395B), Color(0xFFFFB3C1)))
                             else -> Brush.horizontalGradient(listOf(devAccent.copy(alpha = 0.58f), devAccent.copy(alpha = 0.58f)))
                         }
                     )
@@ -3457,6 +4296,7 @@ fun PlayerTopBar(
                         color = when {
                             isKrisDev -> Color(0xFF80F0FF)
                             isTitoDev -> Color(0xFFFFE4F0)
+                            isJoelDev -> Color(0xFFFFD6DE)
                             else -> Color(0xFFFFE082)
                         },
                         letterSpacing = 1.2.sp,
@@ -3643,6 +4483,9 @@ fun AlbumArtCard(
     michDevVinylStyle: MichDevVinylStyle = MichDevVinylStyle.OBSIDIAN_NEON,
     krisDevVinylStyle: KrisDevVinylStyle = KrisDevVinylStyle.CYBER_COBALT,
     titoDevVinylStyle: TitoDevVinylStyle = TitoDevVinylStyle.SAKURA_STARLIGHT,
+    joelDevVinylStyle: JoelDevVinylStyle = JoelDevVinylStyle.GARNET_PASTURE,
+    useRewardCobaltVinyl: Boolean = false,
+    isAdminVinylsUnlocked: Boolean = false,
     syncedPositionSeconds: Float = 0f,
     isScrubbing: Boolean = false,
     modifier: Modifier = Modifier,
@@ -3721,7 +4564,252 @@ fun AlbumArtCard(
     }
     val beatProvider: () -> Float = { snapshotProvider().drumBeat }
 
+    // If the user explicitly assigned a custom cover image to this song, showcase it cleanly!
+    if (!isCensored && !song.customCoverPath.isNullOrBlank()) {
+        Card(
+            modifier = modifier
+                .fillMaxWidth(0.85f)
+                .aspectRatio(1f)
+                .scale(animatedScale)
+                .shadow(elevation = 20.dp, shape = RoundedCornerShape(24.dp)),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor),
+            border = BorderStroke(2.dp, theme.primaryColor.copy(alpha = 0.78f))
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                CustomSongCoverImage(
+                    coverPath = song.customCoverPath,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(76.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            )
+                        )
+                )
+                BottomCardLedEqualizer(
+                    isPlaying = isPlaying,
+                    theme = theme,
+                    visualizerSnapshotProvider = snapshotProvider,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .align(Alignment.BottomCenter)
+                )
+            }
+        }
+        return
+    }
+
+    if (useRewardCobaltVinyl) {
+        ThemeAdaptiveCobaltVinylCard(
+            theme = theme,
+            isPlaying = isPlaying,
+            animatedScale = animatedScale,
+            visualizerSnapshotProvider = snapshotProvider,
+            emblemRotationProvider = emblemRotationProvider,
+            modifier = modifier
+        )
+        return
+    }
+
+    // Non-admin users on Dev themes do NOT get free collector vinyls; render clean themed cover card instead
+    val isDevThemeBlockedVinyl = !isAdminVinylsUnlocked && (
+        theme == PlayerThemeOption.DEV_KRIS ||
+            theme == PlayerThemeOption.DEV_MICH ||
+            theme == PlayerThemeOption.DEV_TITO ||
+            theme == PlayerThemeOption.DEV_JOEL
+        )
+    if (isDevThemeBlockedVinyl) {
+        val customization = theme.getCustomization()
+        val pinnedIcon = rememberActivePinnedIcon()
+        val devLogoRes = pinnedIcon?.iconDrawableRes ?: when (theme) {
+            PlayerThemeOption.DEV_KRIS -> R.drawable.logo_nut_player_blue
+            PlayerThemeOption.DEV_MICH -> R.drawable.logo_mich_player_purple
+            PlayerThemeOption.DEV_TITO -> R.drawable.logo_tito_player_pink
+            PlayerThemeOption.DEV_JOEL -> R.drawable.logo_joel_player
+            else -> R.drawable.logo_nut_player_blue
+        }
+        Card(
+            modifier = modifier
+                .fillMaxWidth(0.85f)
+                .aspectRatio(1f)
+                .scale(animatedScale)
+                .shadow(elevation = 16.dp, shape = customization.cardShape),
+            shape = customization.cardShape,
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor),
+            border = BorderStroke(
+                width = 2.dp,
+                brush = Brush.linearGradient(
+                    if (theme.gradientColors.size >= 2) theme.gradientColors
+                    else listOf(theme.primaryColor, theme.secondaryColor)
+                )
+            )
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                BottomCardLedEqualizer(
+                    isPlaying = isPlaying,
+                    theme = theme,
+                    visualizerSnapshotProvider = snapshotProvider,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .align(Alignment.BottomCenter)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = devLogoRes),
+                        contentDescription = theme.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(148.dp)
+                            .graphicsLayer {
+                                val s = 1.0f + beatProvider() * 0.10f
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(CircleShape)
+                            .border(2.5.dp, theme.primaryColor, CircleShape)
+                    )
+                }
+            }
+        }
+        return
+    }
+
     when (theme) {
+        PlayerThemeOption.CHRISTMAS_NOEL -> {
+            Card(
+                modifier = modifier
+                    .fillMaxWidth(0.85f)
+                    .aspectRatio(1f)
+                    .scale(animatedScale)
+                    .shadow(elevation = 20.dp, shape = RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D211D)),
+                border = BorderStroke(
+                    width = 2.dp,
+                    brush = remember {
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFFC62828), Color(0xFFFFD54F), Color(0xFF2E7D32), Color(0xFFFFD54F))
+                        )
+                    }
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF1A3A32),
+                                    Color(0xFF0D211D),
+                                    Color(0xFF180A0D)
+                                )
+                            )
+                        )
+                ) {
+                    BottomCardLedEqualizer(
+                        isPlaying = isPlaying,
+                        theme = theme,
+                        visualizerSnapshotProvider = snapshotProvider,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .align(Alignment.BottomCenter)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(134.dp)
+                                .graphicsLayer { rotationZ = emblemRotationProvider() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val outerR = size.minDimension * 0.48f
+                                // Festive golden & crimson double wreath ring
+                                drawCircle(
+                                    brush = Brush.sweepGradient(
+                                        listOf(
+                                            Color(0xFFFFD54F),
+                                            Color(0xFFE53935),
+                                            Color(0xFF4CAF50),
+                                            Color(0xFFFFD54F)
+                                        )
+                                    ),
+                                    radius = outerR,
+                                    style = Stroke(width = 4.dp.toPx())
+                                )
+                                drawCircle(
+                                    color = Color(0xFFFFD54F).copy(alpha = 0.25f),
+                                    radius = outerR * 0.84f,
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                                // 8 ornament dots around wreath
+                                for (i in 0 until 8) {
+                                    val angle = (i * 45.0) * Math.PI / 180.0
+                                    val ox = cx + (outerR * kotlin.math.cos(angle)).toFloat()
+                                    val oy = cy + (outerR * kotlin.math.sin(angle)).toFloat()
+                                    drawCircle(
+                                        color = if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFF5252),
+                                        radius = 4.5.dp.toPx(),
+                                        center = Offset(ox, oy)
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(86.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0A1A17).copy(alpha = 0.92f))
+                                    .border(1.5.dp, Color(0xFFFFD54F).copy(alpha = 0.7f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = "🎄", fontSize = 44.sp)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFC62828).copy(alpha = 0.3f),
+                            border = BorderStroke(1.dp, Color(0xFFFFD54F).copy(alpha = 0.65f))
+                        ) {
+                            Text(
+                                text = "NOCHE NAVIDEÑA 2026 ✨",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.2.sp
+                                ),
+                                color = Color(0xFFFFD54F),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
         PlayerThemeOption.KRIX_FOX -> {
             Card(
                 modifier = modifier
@@ -4361,6 +5449,19 @@ fun AlbumArtCard(
             )
         }
 
+        PlayerThemeOption.DEV_JOEL -> {
+            JoelDevAlbumArtCard(
+                vinylStyle = joelDevVinylStyle,
+                isPlaying = isPlaying,
+                visualizerSnapshot = AudioVisualizerSnapshot.SILENT,
+                emblemRotationDegrees = 0f,
+                animatedScale = animatedScale,
+                modifier = modifier,
+                visualizerSnapshotProvider = snapshotProvider,
+                emblemRotationProvider = emblemRotationProvider
+            )
+        }
+
         PlayerThemeOption.DEV_MICH -> {
             val canAnimateMichHud = perfState.canAnimateGeneral && isScreenActive && isPlaying
             val tonearmAngleState = animateFloatAsState(
@@ -4980,8 +6081,9 @@ fun TrackInfoRow(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
-    onOpenInfoClick: () -> Unit,
+    onOpenLyricsClick: () -> Unit = {},
     onOpenEqualizerClick: () -> Unit = {},
+    showVinylButton: Boolean = false,
     onOpenVinylSelectorClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -5042,151 +6144,122 @@ fun TrackInfoRow(
             }
         )
 
+        // Clean, evenly distributed quick actions row (Info stays in ⋮ menu; Volume removed)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left options: Favorite, Info, Add to Playlist
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(onClick = onFavoriteToggle) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-                        tint = if (isFavorite) Color(0xFFFF4081) else theme.textColorSecondary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                IconButton(onClick = onOpenInfoClick) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Información del tema",
-                        tint = theme.textColorSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                IconButton(onClick = onAddToPlaylistClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                        contentDescription = "Agregar a playlist",
-                        tint = theme.textColorSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+            IconButton(onClick = onFavoriteToggle) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                    tint = if (isFavorite) Color(0xFFFF4081) else theme.textColorSecondary,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
-            // Right options: In Full mode show Repeat & Shuffle; in Classic mode show Volume & Equalizer here
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // Collector vinyl button (available right to the left of Repeat/Loop for all themes)
+            IconButton(onClick = onAddToPlaylistClick) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                    contentDescription = "Agregar a playlist",
+                    tint = theme.textColorSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            IconButton(onClick = onOpenLyricsClick) {
+                Icon(
+                    imageVector = Icons.Default.Lyrics,
+                    contentDescription = "Letra sincronizada",
+                    tint = theme.primaryColor,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            // Collector vinyl button (hidden for non-dev users until unlocking Cobalto Neón via ITS_A_ME_USERNAME)
+            if (showVinylButton) {
                 IconButton(onClick = onOpenVinylSelectorClick) {
                     Icon(
                         imageVector = Icons.Default.Album,
                         contentDescription = "Colección de vinilos",
-                        tint = if (theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_TITO) theme.primaryColor else theme.primaryColor.copy(alpha = 0.85f),
+                        tint = if (theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) theme.primaryColor else theme.primaryColor.copy(alpha = 0.85f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
+            }
 
-                if (useFullControlsLayout) {
-                    // Repeat Button with A-B Badge
-                    IconButton(onClick = onRepeatToggle) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = when (repeatState) {
-                                    RepeatState.ONE -> Icons.Default.RepeatOne
-                                    RepeatState.SEGMENT -> Icons.Default.RepeatOn
-                                    else -> Icons.Default.Repeat
-                                },
-                                contentDescription = "Repetir",
-                                tint = if (repeatState != RepeatState.OFF) theme.primaryColor else theme.textColorSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            if (repeatState == RepeatState.SEGMENT) {
-                                Surface(
-                                    color = theme.primaryColor,
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 6.dp, y = (-4).dp)
-                                ) {
-                                    Text(
-                                        text = "A-B",
-                                        fontSize = 7.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Shuffle Button
-                    IconButton(onClick = onShuffleToggle) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Shuffle,
-                                contentDescription = shuffleMode.label,
-                                tint = if (shuffleMode != ShuffleMode.OFF) theme.primaryColor else theme.textColorSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            if (shuffleMode == ShuffleMode.MYSTERY) {
-                                Surface(
-                                    color = theme.primaryColor,
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 6.dp, y = (-4).dp)
-                                ) {
-                                    Text(
-                                        text = "?",
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (theme == PlayerThemeOption.GAME_BOY_8BIT) Color(0xFF8BAC0F) else Color.Black,
-                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // Classic layout: keep Volume & Equalizer 1-tap accessible here while Shuffle & Repeat sit in main row
-                    IconButton(
-                        onClick = {
-                            try {
-                                val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-                                audioManager.adjustStreamVolume(
-                                    android.media.AudioManager.STREAM_MUSIC,
-                                    android.media.AudioManager.ADJUST_SAME,
-                                    android.media.AudioManager.FLAG_SHOW_UI
+            if (useFullControlsLayout) {
+                // Repeat Button with A-B Badge
+                IconButton(onClick = onRepeatToggle) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = when (repeatState) {
+                                RepeatState.ONE -> Icons.Default.RepeatOne
+                                RepeatState.SEGMENT -> Icons.Default.RepeatOn
+                                else -> Icons.Default.Repeat
+                            },
+                            contentDescription = "Repetir",
+                            tint = if (repeatState != RepeatState.OFF) theme.primaryColor else theme.textColorSecondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        if (repeatState == RepeatState.SEGMENT) {
+                            Surface(
+                                color = theme.primaryColor,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 6.dp, y = (-4).dp)
+                            ) {
+                                Text(
+                                    text = "A-B",
+                                    fontSize = 7.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                                 )
-                            } catch (_: Exception) {}
+                            }
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Volumen del sistema",
-                            tint = theme.textColorSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
+                }
 
-                    IconButton(onClick = onOpenEqualizerClick) {
+                // Shuffle Button
+                IconButton(onClick = onShuffleToggle) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = "Ecualizador",
-                            tint = theme.primaryColor,
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = shuffleMode.label,
+                            tint = if (shuffleMode != ShuffleMode.OFF) theme.primaryColor else theme.textColorSecondary,
+                            modifier = Modifier.size(24.dp)
                         )
+                        if (shuffleMode == ShuffleMode.MYSTERY) {
+                            Surface(
+                                color = theme.primaryColor,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 6.dp, y = (-4).dp)
+                            ) {
+                                Text(
+                                    text = "?",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (theme == PlayerThemeOption.GAME_BOY_8BIT) Color(0xFF8BAC0F) else Color.Black,
+                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
+                }
+            } else {
+                // Classic layout: Equalizer 1-tap while Shuffle & Repeat sit in main transport row
+                IconButton(onClick = onOpenEqualizerClick) {
+                    Icon(
+                        imageVector = Icons.Default.GraphicEq,
+                        contentDescription = "Ecualizador",
+                        tint = theme.primaryColor,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
@@ -5215,7 +6288,8 @@ fun PlayerProgressSlider(
     val isKrisDev = (theme == PlayerThemeOption.DEV_KRIS)
     val isMichDev = (theme == PlayerThemeOption.DEV_MICH)
     val isTitoDev = (theme == PlayerThemeOption.DEV_TITO)
-    val isDevHud = isKrisDev || isMichDev || isTitoDev
+    val isJoelDev = (theme == PlayerThemeOption.DEV_JOEL)
+    val isDevHud = isKrisDev || isMichDev || isTitoDev || isJoelDev
     val livePosition = (syncedPositionProvider?.invoke() ?: displayPositionSeconds).coerceIn(0f, maxRange)
     val liveSeconds = if (syncedPositionProvider != null) livePosition.roundToInt() else currentSeconds
 
@@ -5238,18 +6312,21 @@ fun PlayerProgressSlider(
                     isKrisDev -> Color(0xFF00F0FF)
                     isMichDev -> Color(0xFFFF5CFF)
                     isTitoDev -> Color(0xFFFFD6E8)
+                    isJoelDev -> Color(0xFFFFB3C1)
                     else -> theme.primaryColor
                 },
                 activeTrackColor = when {
                     isKrisDev -> Color(0xFF00C8FF)
                     isMichDev -> Color(0xFFE040FB)
                     isTitoDev -> Color(0xFFFFA6C9)
+                    isJoelDev -> Color(0xFFE5395B)
                     else -> theme.primaryColor
                 },
                 inactiveTrackColor = when {
                     isKrisDev -> Color(0xFF1A75FF).copy(alpha = 0.28f)
                     isMichDev -> Color(0xFF7C4DFF).copy(alpha = 0.30f)
                     isTitoDev -> Color(0xFFF48FB1).copy(alpha = 0.28f)
+                    isJoelDev -> Color(0xFFB8173D).copy(alpha = 0.30f)
                     else -> theme.textColorSecondary.copy(alpha = 0.3f)
                 }
             ),
@@ -5264,26 +6341,31 @@ fun PlayerProgressSlider(
                 val pillBg = when {
                     isKrisDev -> Color(0xFF07152B).copy(alpha = 0.85f)
                     isTitoDev -> Color(0xFF230E1C).copy(alpha = 0.88f)
+                    isJoelDev -> Color(0xFF240A10).copy(alpha = 0.88f)
                     else -> Color(0xFF17072E).copy(alpha = 0.88f)
                 }
                 val leftBorder = when {
                     isKrisDev -> Color(0xFF00D4FF).copy(alpha = 0.45f)
                     isTitoDev -> Color(0xFFFFA6C9).copy(alpha = 0.52f)
+                    isJoelDev -> Color(0xFFE5395B).copy(alpha = 0.56f)
                     else -> Color(0xFFE040FB).copy(alpha = 0.50f)
                 }
                 val rightBorder = when {
                     isKrisDev -> Color(0xFF1A75FF).copy(alpha = 0.45f)
                     isTitoDev -> Color(0xFFF48FB1).copy(alpha = 0.50f)
+                    isJoelDev -> Color(0xFFB8173D).copy(alpha = 0.54f)
                     else -> Color(0xFF7C4DFF).copy(alpha = 0.50f)
                 }
                 val leftText = when {
                     isKrisDev -> Color(0xFF80F0FF)
                     isTitoDev -> Color(0xFFFFE4F0)
+                    isJoelDev -> Color(0xFFFFD6DE)
                     else -> Color(0xFFFFB3FF)
                 }
                 val rightText = when {
                     isKrisDev -> Color(0xFF7CC4FF)
                     isTitoDev -> Color(0xFFFFC1DC)
+                    isJoelDev -> Color(0xFFFF9EB0)
                     else -> Color(0xFFE699FF)
                 }
 
@@ -5402,11 +6484,13 @@ private fun DevPlayOrbButton(
     val haloCore = when (theme) {
         PlayerThemeOption.DEV_KRIS -> Color(0xFF00F0FF)
         PlayerThemeOption.DEV_TITO -> Color(0xFFFFD6E8)
+        PlayerThemeOption.DEV_JOEL -> Color(0xFFFF8FA3)
         else -> Color(0xFFFF5CFF)
     }
     val haloMid = when (theme) {
         PlayerThemeOption.DEV_KRIS -> Color(0xFF1A75FF)
         PlayerThemeOption.DEV_TITO -> Color(0xFFF48FB1)
+        PlayerThemeOption.DEV_JOEL -> Color(0xFFB8173D)
         else -> Color(0xFF7C4DFF)
     }
     val haloBrush = remember(theme, isPlaying) {
@@ -5423,6 +6507,7 @@ private fun DevPlayOrbButton(
             when (theme) {
                 PlayerThemeOption.DEV_KRIS -> listOf(Color(0xFFB8F6FF), Color(0xFF00D4FF), Color(0xFF1A75FF))
                 PlayerThemeOption.DEV_TITO -> listOf(Color(0xFFFFF5FA), Color(0xFFFFA6C9), Color(0xFFEC7FA9))
+                PlayerThemeOption.DEV_JOEL -> listOf(Color(0xFFFFD6DE), Color(0xFFE5395B), Color(0xFFB8173D))
                 else -> listOf(Color(0xFFFFD6FF), Color(0xFFE040FB), Color(0xFF7C4DFF))
             }
         )
@@ -5432,6 +6517,7 @@ private fun DevPlayOrbButton(
             when (theme) {
                 PlayerThemeOption.DEV_KRIS -> listOf(Color(0xFFFFFFFF), Color(0xFF00F0FF), Color(0xFF1A75FF), Color(0xFFFFFFFF))
                 PlayerThemeOption.DEV_TITO -> listOf(Color(0xFFFFFFFF), Color(0xFFFFD6E8), Color(0xFFF48FB1), Color(0xFFFFE5B4), Color(0xFFFFFFFF))
+                PlayerThemeOption.DEV_JOEL -> listOf(Color(0xFFFFFFFF), Color(0xFFFFB3C1), Color(0xFFE5395B), Color(0xFFFFD180), Color(0xFFFFFFFF))
                 else -> listOf(Color(0xFFFFFFFF), Color(0xFFFF5CFF), Color(0xFF7C4DFF), Color(0xFFFFFFFF))
             }
         )
@@ -5439,6 +6525,7 @@ private fun DevPlayOrbButton(
     val iconTint = when (theme) {
         PlayerThemeOption.DEV_KRIS -> Color(0xFF020714)
         PlayerThemeOption.DEV_TITO -> Color(0xFF2B0B1E)
+        PlayerThemeOption.DEV_JOEL -> Color(0xFF1F060C)
         else -> Color(0xFF0A0216)
     }
 
@@ -5495,11 +6582,8 @@ fun PlayerControlsRow(
     onHoldSeekStep: ((Int) -> Unit)? = null,
     onShuffleToggle: () -> Unit = {},
     onRepeatToggle: () -> Unit = {},
-    onOpenEqualizerClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-
     if (!useFullControlsLayout) {
         // Classic spacious 5-button layout: 🔀  ⏮  (▶)  ⏭  🔁
         Row(
@@ -5551,7 +6635,7 @@ fun PlayerControlsRow(
                 )
             }
 
-            if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) {
+            if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) {
                 DevPlayOrbButton(
                     theme = theme,
                     isPlaying = isPlaying,
@@ -5629,33 +6713,13 @@ fun PlayerControlsRow(
         return
     }
 
+    // Full layout: clean, centered 5-button transport row (⏮  ⏪  (▶)  ⏩  ⏭)
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. System Volume Control Button (🔊 - Far Left)
-        IconButton(
-            onClick = {
-                try {
-                    val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-                    audioManager.adjustStreamVolume(
-                        android.media.AudioManager.STREAM_MUSIC,
-                        android.media.AudioManager.ADJUST_SAME,
-                        android.media.AudioManager.FLAG_SHOW_UI
-                    )
-                } catch (_: Exception) {}
-            }
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = "Volumen del sistema",
-                tint = theme.textColorPrimary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        // 2. Previous Song Button (⏮)
+        // 1. Previous Song Button (⏮)
         HoldToSeekIconButton(
             onClick = onPreviousClick,
             onHoldSeekStep = onHoldSeekStep,
@@ -5690,7 +6754,7 @@ fun PlayerControlsRow(
         }
 
         // 4. Play / Pause Large Primary FAB Button (▶/⏸ - Center)
-        if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO) {
+        if (theme == PlayerThemeOption.DEV_KRIS || theme == PlayerThemeOption.DEV_MICH || theme == PlayerThemeOption.DEV_TITO || theme == PlayerThemeOption.DEV_JOEL) {
             DevPlayOrbButton(
                 theme = theme,
                 isPlaying = isPlaying,
@@ -5734,7 +6798,7 @@ fun PlayerControlsRow(
             )
         }
 
-        // 6. Next Song Button (⏭)
+        // 5. Next Song Button (⏭)
         HoldToSeekIconButton(
             onClick = onNextClick,
             onHoldSeekStep = onHoldSeekStep,
@@ -5748,16 +6812,6 @@ fun PlayerControlsRow(
                 contentDescription = "Siguiente",
                 tint = theme.textColorPrimary,
                 modifier = Modifier.size(30.dp)
-            )
-        }
-
-        // 7. Equalizer Button (📊 - Far Right)
-        IconButton(onClick = onOpenEqualizerClick) {
-            Icon(
-                imageVector = Icons.Default.GraphicEq,
-                contentDescription = "Ecualizador",
-                tint = theme.primaryColor,
-                modifier = Modifier.size(24.dp)
             )
         }
     }

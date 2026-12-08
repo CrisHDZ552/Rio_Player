@@ -28,7 +28,8 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.BUCKET_DISPLAY_NAME,
             MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.IS_PENDING
+            MediaStore.Audio.Media.IS_PENDING,
+            MediaStore.Audio.Media.DATE_ADDED
         )
 
         // Query all user audio files without strict duration filtering so unindexed downloaded songs are never lost
@@ -54,6 +55,7 @@ class MusicRepository(private val context: Context) {
                 val bucketColumn = it.getColumnIndex(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
                 val sizeColumn = it.getColumnIndex(MediaStore.Audio.Media.SIZE)
                 val pendingColumn = it.getColumnIndex(MediaStore.Audio.Media.IS_PENDING)
+                val dateAddedColumn = it.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
 
                 while (it.moveToNext()) {
                     if (pendingColumn >= 0 && it.getInt(pendingColumn) != 0) continue
@@ -87,6 +89,7 @@ class MusicRepository(private val context: Context) {
                     val folderPath = fileObj?.parent ?: "/storage/emulated/0/$folderName"
                     val gradient = generateGradientFromId(id)
 
+                    val dateAddedSec = if (dateAddedColumn >= 0) it.getLong(dateAddedColumn).coerceAtLeast(0L) else 0L
                     val resolvedTitle = if (title.isBlank() || title == "<unknown>") "Pista sin título" else title
                     val song = Song(
                         id = contentUri.toString(),
@@ -97,7 +100,8 @@ class MusicRepository(private val context: Context) {
                         gradientColors = gradient,
                         folderPath = folderPath,
                         folderName = folderName,
-                        filePath = filePath
+                        filePath = filePath,
+                        dateAddedSeconds = dateAddedSec
                     )
 
                     if (existingIds.add(song.id)) {
@@ -173,7 +177,8 @@ class MusicRepository(private val context: Context) {
                             gradientColors = generateGradientFromId(name.hashCode().toLong()),
                             folderPath = file.parent ?: "/storage/emulated/0/$parentFolder",
                             folderName = parentFolder,
-                            filePath = absPath
+                            filePath = absPath,
+                            dateAddedSeconds = (file.lastModified() / 1000L).coerceAtLeast(0L)
                         )
                         if (existingIds.add(song.id)) {
                             existingPaths.add(absPath)
@@ -187,8 +192,13 @@ class MusicRepository(private val context: Context) {
             }
         }
 
-        // If no user music is found on device, return sample songs with playable demo URLs
-        return if (songList.isNotEmpty()) songList else com.example.rio_player.ui.model.sampleSongs
+        // Apply persistent user metadata & custom cover overrides
+        val finalSongs = if (songList.isNotEmpty()) {
+            SongMetadataOverrideStore.applyOverrides(context, songList)
+        } else {
+            com.example.rio_player.ui.model.sampleSongs
+        }
+        return finalSongs
     }
 
     fun getFoldersFromSongs(songs: List<Song>): List<MusicFolder> {

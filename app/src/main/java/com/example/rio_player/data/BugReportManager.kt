@@ -968,6 +968,7 @@ object BugReportManager {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(tgIntent)
+                PlaybackStateStore(context).markBugReported()
                 return TelegramLaunchResult.Opened(usedTelegramApp = true, copiedToClipboard = copied)
             } catch (_: ActivityNotFoundException) {
                 // Fall through to https://t.me/... which works with Telegram App Links or browser
@@ -982,6 +983,7 @@ object BugReportManager {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(webIntent)
+            PlaybackStateStore(context).markBugReported()
             TelegramLaunchResult.Opened(usedTelegramApp = false, copiedToClipboard = copied)
         } catch (e: Exception) {
             Log.e(TAG, "Failed opening Telegram URL: $webLink", e)
@@ -1023,6 +1025,7 @@ object BugReportManager {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
+            PlaybackStateStore(context).markBugReported()
             true
         }.onFailure { e ->
             Log.e(TAG, "Failed sharing bug report file", e)

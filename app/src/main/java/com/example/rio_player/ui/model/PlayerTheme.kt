@@ -18,9 +18,11 @@ enum class PlayerThemeOption(
     val cardContainerColor: Color,
     val isSpecialTheme: Boolean = false,
     val badgeText: String? = null,
-    val themeCategory: String = "STANDARD", // "KRIX", "MICHX", "TITOX", "ANGX", "STANDARD", "DEVELOPER"
+    val themeCategory: String = "STANDARD", // "SEASONAL", "KRIX", "MICHX", "TITOX", "ANGX", "STANDARD", "DEVELOPER"
     val requiredPassword: String? = null,
-    val requiresAds: Boolean = false
+    val requiresAds: Boolean = false,
+    val requiredAchievementId: String? = null,
+    val requiredRpgLevel: Int? = null
 ) {
     NEON_PURPLE(
         title = "Púrpura Neón",
@@ -134,7 +136,7 @@ enum class PlayerThemeOption(
     ),
     KRIX_FOX(
         title = "KriX Zorro Flame 🦊",
-        description = "Estilo astuto y ardiente inspirado en el Zorro: naranja neón, fuego escarlata y ámbar dorado",
+        description = "Estilo astuto y ardiente inspirado en el Zorro: naranja neón, fuego escarlata y ámbar dorado (Recompensa Especial de Nivel 20 RPG ⭐)",
         primaryColor = Color(0xFFFF6F00),
         secondaryColor = Color(0xFFFF3D00),
         gradientColors = listOf(Color(0xFFFF6F00), Color(0xFFFF3D00), Color(0xFFFFAB00), Color(0xFF3E1F00)),
@@ -145,11 +147,11 @@ enum class PlayerThemeOption(
         isSpecialTheme = true,
         badgeText = "KRIX FOX 🦊",
         themeCategory = "KRIX",
-        requiresAds = true
+        requiredRpgLevel = 20
     ),
     NINTENDO_64(
         title = "Retro 64-Bit 🎮",
-        description = "Estilo consola retro 64-bit de los 90s con morado atómico y 4 colores clásicos",
+        description = "Estilo consola retro 64-bit de los 90s con morado atómico y 4 colores clásicos (Recompensa Especial de Nivel 15 RPG ⭐)",
         primaryColor = Color(0xFFFFC107),
         secondaryColor = Color(0xFFE040FB),
         gradientColors = listOf(Color(0xFF673AB7), Color(0xFFE91E63), Color(0xFFFF9800), Color(0xFF009688)),
@@ -160,7 +162,7 @@ enum class PlayerThemeOption(
         isSpecialTheme = true,
         badgeText = "RETRO 64-BIT 🎮",
         themeCategory = "MICHX",
-        requiresAds = true
+        requiredRpgLevel = 15
     ),
     GAME_BOY_8BIT(
         title = "Game Boy Classic 👾",
@@ -194,7 +196,7 @@ enum class PlayerThemeOption(
     ),
     MICHX_MONOCHROME(
         title = "MichX Clásico B&W 🎮",
-        description = "Estilo monocromático retro clásico en blanco y negro absoluto con el icono del mapache en blanco y negro",
+        description = "Estilo monocromático retro clásico en blanco y negro absoluto con el icono del mapache en blanco y negro (Recompensa del logro único Bienvenidos a Rio App 🎉)",
         primaryColor = Color(0xFFFFFFFF),
         secondaryColor = Color(0xFFCCCCCC),
         gradientColors = listOf(Color(0xFF000000), Color(0xFF1A1A1A), Color(0xFF080808)),
@@ -205,7 +207,7 @@ enum class PlayerThemeOption(
         isSpecialTheme = true,
         badgeText = "MICHX B&W 🏁",
         themeCategory = "MICHX",
-        requiresAds = true
+        requiredAchievementId = "WELCOME_TO_RIO_APP"
     ),
     MICHX_NEON_PURPLE(
         title = "MichX Púrpura Neón 💜",
@@ -252,6 +254,21 @@ enum class PlayerThemeOption(
         themeCategory = "ANGX",
         requiresAds = true
     ),
+    CHRISTMAS_NOEL(
+        title = "Noche Navideña 2026 🎄",
+        description = "Tema especial de Diciembre 2026: noche invernal esmeralda, luces doradas cálidas, carmesí festivo y destellos de nieve (se desbloquea escuchando música en Diciembre 2026)",
+        primaryColor = Color(0xFFFFD54F),
+        secondaryColor = Color(0xFFE53935),
+        gradientColors = listOf(Color(0xFFC62828), Color(0xFFFFB300), Color(0xFF2E7D32), Color(0xFF071412)),
+        textColorPrimary = Color(0xFFFFFBF0),
+        textColorSecondary = Color(0xFFFFE0A3),
+        surfaceColor = Color(0xFF071412),
+        cardContainerColor = Color(0xFF102420),
+        isSpecialTheme = true,
+        badgeText = "NAVIDAD 2026 🎄",
+        themeCategory = "SEASONAL",
+        requiredAchievementId = "DECEMBER_LISTENER_1H"
+    ),
     DEV_MICH(
         title = "Mich 💜",
         description = "Tema exclusivo de Mich: universo púrpura neón con vinilos coleccionables, tablero festivo de dados y estrellas doradas, mapache púrpura y animaciones en vivo (requiere contraseña)",
@@ -296,16 +313,36 @@ enum class PlayerThemeOption(
         badgeText = "TITO 🌸",
         themeCategory = "DEVELOPER",
         requiredPassword = BuildConfig.TITO_THEME_PASSWORD
+    ),
+    DEV_JOEL(
+        title = "Joel Dev 🐮",
+        description = "Tema exclusivo de Joel: estética granada vibrante con fondo de vaquitas animadas, vinilos granate coleccionables, icono de vaquita granada y animaciones en vivo (requiere contraseña)",
+        primaryColor = Color(0xFFE5395B),
+        secondaryColor = Color(0xFFB8173D),
+        gradientColors = listOf(Color(0xFFFF8FA3), Color(0xFFE5395B), Color(0xFFB8173D), Color(0xFF7A0C26), Color(0xFF140508)),
+        textColorPrimary = Color(0xFFFFF4F6),
+        textColorSecondary = Color(0xFFFF9EB0),
+        surfaceColor = Color(0xFF140508),
+        cardContainerColor = Color(0xFF240A10),
+        isSpecialTheme = true,
+        badgeText = "JOEL DEV 🐮",
+        themeCategory = "DEVELOPER",
+        requiredPassword = BuildConfig.JOEL_THEME_PASSWORD
     );
 
     fun isUnlocked(
         unlockedDevThemes: Set<String> = emptySet(),
-        isTempAdminUnlocked: Boolean = false
+        isTempAdminUnlocked: Boolean = false,
+        claimedAchievementIds: Set<String> = emptySet(),
+        currentRpgLevel: Int = 1,
+        unlockedAdThemes: Set<String> = emptySet()
     ): Boolean {
         if (isTempAdminUnlocked) return true
         return when {
+            requiredRpgLevel != null -> currentRpgLevel >= requiredRpgLevel
+            requiredAchievementId != null -> claimedAchievementIds.contains(requiredAchievementId)
             requiredPassword != null -> unlockedDevThemes.contains(name)
-            requiresAds -> false
+            requiresAds -> unlockedAdThemes.contains(name)
             else -> true
         }
     }
