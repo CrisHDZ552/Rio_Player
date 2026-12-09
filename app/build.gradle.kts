@@ -30,7 +30,7 @@ android {
         applicationId = "com.krix.rioplayer"
         minSdk = 31
         targetSdk = 37
-        versionCode = 28
+        versionCode = 29
         versionName = "0.3.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -56,6 +56,9 @@ android {
             )
             optimization {
                 enable = true
+            }
+            ndk {
+                debugSymbolLevel = "FULL"
             }
         }
     }
