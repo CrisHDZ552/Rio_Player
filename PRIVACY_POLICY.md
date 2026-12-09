@@ -73,5 +73,5 @@ Nos reservamos el derecho de actualizar esta Política de Privacidad ocasionalme
 ## 7. Contacto
 
 Si tienes preguntas o sugerencias sobre esta Política de Privacidad, puedes contactarnos a través de:
-* **Correo electrónico de soporte:** `crishdz552@gmail.com`
+* **Correo electrónico de soporte:** `rioapp.support@gmail.com`
 * **Repositorio de GitHub:** [https://github.com/CrisHDZ552/Rio_Player](https://github.com/CrisHDZ552/Rio_Player)
